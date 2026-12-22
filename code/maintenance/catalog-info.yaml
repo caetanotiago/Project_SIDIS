@@ -1,0 +1,69 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: maintenance
+  title: AISafe Maintenance Service
+  description: Maintenance templates and records of the AISafe fleet (CQRS, RabbitMQ), participant of the SFO saga (step T3a).
+  tags: [java, spring-boot, cqrs, rabbitmq, saga]
+  annotations:
+    backstage.io/source-location: url:./
+    backstage.io/techdocs-ref: dir:../../docs
+spec:
+  type: service
+  lifecycle: production
+  owner: group:aisafe-maintenance
+  system: aisafe
+  providesApis:
+    - maintenance-rest-api
+    - maintenance-saga-commands
+    - maintenance-events
+  consumesApis:
+    - aircraftmanagement-rest-api
+    - aircraftmanagement-events
+    - flightroutes-events
+  dependsOn:
+    - component:aircraftmanagement
+    - resource:rabbitmq
+    - resource:keycloak
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: maintenance-rest-api
+  title: Maintenance REST API (v1 + /api/v3)
+  description: Templates, records, statistics, alerts, maintenance windows (T3a as a query), saga command log, dead letters.
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group:aisafe-maintenance
+  system: aisafe
+  definition:
+    $text: ../../docs/5-scenarios/maintenance/openapi/maintenance-openapi.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: maintenance-saga-commands
+  title: SFO saga, step T3a (VerifyMaintenanceWindow → MaintenanceWindowVerified / MaintenanceWindowRejected)
+  description: Command and reply messages exchanged with the SFO orchestrator through RabbitMQ.
+spec:
+  type: asyncapi
+  lifecycle: production
+  owner: group:aisafe-maintenance
+  system: aisafe
+  definition:
+    $text: ../../docs/5-scenarios/maintenance/contracts/maintenance-saga-asyncapi.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: maintenance-events
+  title: Maintenance integration events (aisafe.maintenance.events)
+  description: MaintenanceTemplateCreated, MaintenanceRecordCreated / Categorized / Completed, MaintenanceSyncRequested.
+spec:
+  type: asyncapi
+  lifecycle: production
+  owner: group:aisafe-maintenance
+  system: aisafe
+  definition:
+    $text: ../../docs/5-scenarios/maintenance/contracts/maintenance-saga-asyncapi.yaml

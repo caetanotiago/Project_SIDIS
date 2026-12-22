@@ -1,0 +1,10 @@
+**/target/
+**/data/
+**/logs/
+**/*.log
+**/.idea/
+**/*.iml
+aircraftmanagement/src/
+airports/src/
+flightroutes/src/
+scripts/

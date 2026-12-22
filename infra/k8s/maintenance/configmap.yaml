@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: maintenance-config
+  namespace: aisafe
+  labels:
+    app.kubernetes.io/name: maintenance
+    app.kubernetes.io/part-of: aisafe
+data:
+  SPRING_PROFILES_ACTIVE: "json"
+  REPLICAS: "2"
+  SERVICE_PORT: "8082"
+  HEADLESS_SERVICE: "maintenance-headless"
+  AISAFE_MESSAGING_ENABLED: "true"
+  RABBITMQ_HOST: "rabbitmq"
+  RABBITMQ_PORT: "5672"
+  SERVICES_AIRCRAFT_URLS: "http://aircraftmanagement:8081"
+  MAINTENANCE_SAGA_REPLY_TO: "flightoperations.saga-replies"
+  # true only until the Keycloak resource server (WP4) is in place; then false (tokens issued by Keycloak only)
+  AISAFE_DEV_TOKEN: "true"
+  MAINTENANCE_DEMO_ENABLED: "false"
+  LOGGING_FILE_NAME: "/app/logs/maintenance.log"
+  OTLP_TRACING_ENDPOINT: "http://jaeger-collector:4318/v1/traces"
+  OTLP_EXPORTER_LOG_LEVEL: "WARN"
+  TRACING_SAMPLING_PROBABILITY: "1.0"

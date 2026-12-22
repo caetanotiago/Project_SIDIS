@@ -1,0 +1,38 @@
+# Prometheus alerting rules of the Maintenance service (SIDIS Assignment 3, WP2).
+# Load with rule_files in prometheus.yml (or wrap in a PrometheusRule if the group uses the Prometheus Operator).
+# Metrics: /actuator/prometheus of every replica (pod annotations prometheus.io/*).
+groups:
+  - name: aisafe-maintenance
+    rules:
+      - alert: MaintenanceCircuitBreakerOpen
+        expr: max by (instance, name) (resilience4j_circuitbreaker_state{application="maintenance", state="open"}) == 1
+        for: 1m
+        labels: { severity: warning, service: maintenance }
+        annotations:
+          summary: "Circuit breaker {{ $labels.name }} open for more than 1 minute on {{ $labels.instance }}"
+          description: "Calls from Maintenance to Aircraft Management (B3b and fallbacks) are being refused."
+      - alert: MaintenanceHighLatencyP95
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{application="maintenance", uri!~"/actuator.*"}[5m]))) > 0.5
+        for: 5m
+        labels: { severity: warning, service: maintenance }
+        annotations:
+          summary: "Maintenance p95 latency above 500 ms"
+      - alert: MaintenanceErrorRate
+        expr: sum(rate(http_server_requests_seconds_count{application="maintenance", status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count{application="maintenance"}[5m])) > 0.005
+        for: 5m
+        labels: { severity: warning, service: maintenance }
+        annotations:
+          summary: "Maintenance 5xx rate above the SLO (0.5 %)"
+      - alert: MaintenanceSagaStepSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(aisafe_saga_step_seconds_bucket{application="maintenance", step="T3a"}[5m]))) > 0.5
+        for: 5m
+        labels: { severity: warning, service: maintenance }
+        annotations:
+          summary: "SFO step T3a p95 above 500 ms"
+      - alert: MaintenanceDeadLetters
+        expr: sum by (queue) (rabbitmq_queue_messages{queue=~"maintenance.*\\.dlq"}) > 0
+        for: 15m
+        labels: { severity: warning, service: maintenance }
+        annotations:
+          summary: "Messages waiting in {{ $labels.queue }} for more than 15 minutes"
+          description: "Inspect with GET /api/v3/admin/dead-letters and reprocess after fixing the cause."

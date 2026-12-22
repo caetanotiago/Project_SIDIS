@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: maintenance
+  namespace: aisafe
+  labels:
+    app.kubernetes.io/name: maintenance
+    app.kubernetes.io/part-of: aisafe
+spec:
+  selector:
+    app.kubernetes.io/name: maintenance
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: maintenance-headless
+  namespace: aisafe
+  labels:
+    app.kubernetes.io/name: maintenance
+    app.kubernetes.io/part-of: aisafe
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: maintenance
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
