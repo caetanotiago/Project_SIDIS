@@ -70,6 +70,6 @@ deactivate User
 
 note over User, MQ
   Aircraft Management then publishes AircraftStatusChanged (UNDER_MAINTENANCE): Maintenance updates KNOWN_AIRCRAFT,
-  Aircraft Management its AIRCRAFT_MOOD (/api/v2/unicorns: GROUNDED_AND_GRUMPY). Flight Routes only schedules AVAILABLE aircraft.
+  and Flight Routes only schedules AVAILABLE aircraft.
 end note
 @enduml

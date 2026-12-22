@@ -119,7 +119,7 @@
 - **Taking the aircraft out of service (US115, B3b).** Inside the local transaction the record is written and **flushed**, then B3b is called, then the event is emitted (local read model updated), then the transaction commits and the relay publishes the event:
   - B3b fails (`404`/`409`/`503`) → rollback → no record, no read-model row, no event.
   - B3b succeeds but the commit fails afterwards → a `TransactionSynchronization` sends a **compensating PATCH** with the previous status; the event is not published (AFTER_COMMIT).
-  - Aircraft Management publishes `AircraftStatusChanged`, which comes back to Maintenance (`KNOWN_AIRCRAFT`) and updates its own `AIRCRAFT_MOOD` (`/api/v2/unicorns`).
+  - Aircraft Management publishes `AircraftStatusChanged`, which comes back to Maintenance (`KNOWN_AIRCRAFT`).
 - **Returning the aircraft to service (US119).** The owner commits the completion and publishes `MaintenanceRecordCompleted`. The replica that received the client request (the owner itself, or the replica that forwarded the command) then checks its read model for other `IN_PROGRESS` records of the aircraft and, if there are none, calls B3b `AVAILABLE`. If another record is ongoing or Aircraft Management fails, the aircraft stays `UNDER_MAINTENANCE` (safe side) and `X-Aircraft-Released: false`.
 - **Read-your-writes.** The response of a command is built from the owner's write model; a GET on the owner right after a command already sees the change (same transaction). On other replicas the change appears when the event arrives (milliseconds).
 - **Reference templates (WP#0A).** Created in **every** replica with ids derived from the name (`UUID.nameUUIDFromBytes`) and announced as events; the identical copies converge to one read-model row.

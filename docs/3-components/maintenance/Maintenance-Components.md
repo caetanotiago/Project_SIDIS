@@ -113,7 +113,7 @@ Event and bridge contracts: [Integration-Contracts §4 (B3) and §9](../../2-con
 | **Database per service instance** | One H2 file per replica (`code/data/maintenancedb-N`); no table is shared; another service's data is a local copy fed by its events |
 | **At least two instances** | Three replicas (`instance1..3` profiles); every one answers every query alone |
 | Single owner per record (US119, US217) | `Complete…`/`CategorizeMaintenanceRecordService` → `PeerClient.forwardToOwner`; only the owner publishes the record's events, so they arrive in order |
-| Cross-service consistency of the aircraft status | `AircraftAvailabilityService` (B3b inside the transaction + compensation). Aircraft Management then publishes `AircraftStatusChanged`, which updates `KNOWN_AIRCRAFT` here and `AIRCRAFT_MOOD` (`/api/v2/unicorns`) there |
+| Cross-service consistency of the aircraft status | `AircraftAvailabilityService` (B3b inside the transaction + compensation). Aircraft Management then publishes `AircraftStatusChanged`, which updates `KNOWN_AIRCRAFT` here |
 | Fault tolerance of messaging | `common`: durable queues, persistent messages, publisher confirms, bounded retries, DLQ, idempotent projections; startup synchronisation |
 
 ## 6. CQRS flow: write → event → projection on every replica

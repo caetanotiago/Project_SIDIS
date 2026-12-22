@@ -2,7 +2,7 @@
 
 **ISEP — Instituto Superior de Engenharia do Porto**
 
-**Generated:** 2026-11-22
+**Generated:** 2026-12-22
 
 | Student | Number | Work package |
 |---|---|---|
@@ -3485,7 +3485,7 @@ Event and bridge contracts: [Integration-Contracts §4 (B3) and §9](#sec-9-assi
 | **Database per service instance** | One H2 file per replica (`code/data/maintenancedb-N`); no table is shared; another service's data is a local copy fed by its events |
 | **At least two instances** | Three replicas (`instance1..3` profiles); every one answers every query alone |
 | Single owner per record (US119, US217) | `Complete…`/`CategorizeMaintenanceRecordService` → `PeerClient.forwardToOwner`; only the owner publishes the record's events, so they arrive in order |
-| Cross-service consistency of the aircraft status | `AircraftAvailabilityService` (B3b inside the transaction + compensation). Aircraft Management then publishes `AircraftStatusChanged`, which updates `KNOWN_AIRCRAFT` here and `AIRCRAFT_MOOD` (`/api/v2/unicorns`) there |
+| Cross-service consistency of the aircraft status | `AircraftAvailabilityService` (B3b inside the transaction + compensation). Aircraft Management then publishes `AircraftStatusChanged`, which updates `KNOWN_AIRCRAFT` here |
 | Fault tolerance of messaging | `common`: durable queues, persistent messages, publisher confirms, bounded retries, DLQ, idempotent projections; startup synchronisation |
 
 
@@ -3686,7 +3686,7 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-maintenance-maintenance-scena
 - **Taking the aircraft out of service (US115, B3b).** Inside the local transaction the record is written and **flushed**, then B3b is called, then the event is emitted (local read model updated), then the transaction commits and the relay publishes the event:
   - B3b fails (`404`/`409`/`503`) → rollback → no record, no read-model row, no event.
   - B3b succeeds but the commit fails afterwards → a `TransactionSynchronization` sends a **compensating PATCH** with the previous status; the event is not published (AFTER_COMMIT).
-  - Aircraft Management publishes `AircraftStatusChanged`, which comes back to Maintenance (`KNOWN_AIRCRAFT`) and updates its own `AIRCRAFT_MOOD` (`/api/v2/unicorns`).
+  - Aircraft Management publishes `AircraftStatusChanged`, which comes back to Maintenance (`KNOWN_AIRCRAFT`).
 - **Returning the aircraft to service (US119).** The owner commits the completion and publishes `MaintenanceRecordCompleted`. The replica that received the client request (the owner itself, or the replica that forwarded the command) then checks its read model for other `IN_PROGRESS` records of the aircraft and, if there are none, calls B3b `AVAILABLE`. If another record is ongoing or Aircraft Management fails, the aircraft stays `UNDER_MAINTENANCE` (safe side) and `X-Aircraft-Released: false`.
 - **Read-your-writes.** The response of a command is built from the owner's write model; a GET on the owner right after a command already sees the change (same transaction). On other replicas the change appears when the event arrives (milliseconds).
 - **Reference templates (WP#0A).** Created in **every** replica with ids derived from the name (`UUID.nameUUIDFromBytes`) and announced as events; the identical copies converge to one read-model row.
@@ -3824,13 +3824,6 @@ The use cases are the WP#4 user stories of the PSOFT assignment (the monolith th
 ![Maintenance-SD-Alerts](5-scenarios/maintenance/svg/Maintenance-SD-Alerts.svg)
 
 
-<a id="sec-4-3-the-api-v2-unicorns-mock-and-maintenance"></a>
-
-##### 4.3 The `/api/v2/unicorns` mock and Maintenance
-
-The assignment asks for a mock `/api/v2/unicorns` (aircraft moods) and for its relation with CQRS ([Unicorns-Mock.md](#src-2-containers-unicorns-mock)). It is a pure **query**: a read-model contract, served by a Postman mock server and, for real, by Aircraft Management's `AIRCRAFT_MOOD` projection. Maintenance is what makes the moods change: starting a record sends the **command** B3b (`UNDER_MAINTENANCE`), Aircraft Management publishes `AircraftStatusChanged`, and its projection turns the mood into `GROUNDED_AND_GRUMPY`; completing the last record makes it `HAPPY` again. The command side (Maintenance + B3b) and the query side (`/api/v2/unicorns`) never talk directly: only the event connects them. Folders 2, 4 and 7 of the Postman collection check this.
-
-
 <a id="sec-5-tests-4"></a>
 
 #### 5. Tests
@@ -3861,7 +3854,7 @@ From `code/`: `./mvnw -pl maintenance -am test` (58 tests, no broker needed).
 10. A new replica C starts empty and catches up when A and B republish their state (startup synchronisation).
 11. Replica B stopped: its records are still readable on A (`200`); a command on one of them → `503`; new records on A still work.
 
-**Postman:** [postman/Maintenance.postman_collection.json](5-scenarios/maintenance/postman/Maintenance.postman_collection.json) + environment (58 requests), against the running system (RabbitMQ, Aircraft Management, Flight Routes, three Maintenance replicas): 0 setup; 1 CQRS templates; 2 records and the asynchronous integration with Aircraft Management (`/api/v2/unicorns` mood); 3 queries from read models; 4 commands executed by the owner; 5 statistics, reports and alerts; 6 security; 7 `/api/v2/unicorns` mock; 8 replica failure (stop `maintenance-2` first); 9 catch-up after restart (start it again). Requests that read another replica right after a write wait 1.5 s (eventual consistency). The databases are files, so the collection can be run again: template names carry a run id.
+**Postman:** [postman/Maintenance.postman_collection.json](5-scenarios/maintenance/postman/Maintenance.postman_collection.json) + environment (55 requests), against the running system (RabbitMQ, Aircraft Management, Flight Routes, three Maintenance replicas): 0 setup; 1 CQRS templates; 2 records and the asynchronous integration with Aircraft Management; 3 queries from read models; 4 commands executed by the owner; 5 statistics, reports and alerts; 6 security; 7 replica failure (stop `maintenance-2` first); 8 catch-up after restart (start it again). Requests that read another replica right after a write wait 1.5 s (eventual consistency). The databases are files, so the collection can be run again: template names carry a run id.
 
 
 <a id="sec-6-demo-4"></a>
@@ -3876,8 +3869,8 @@ From `code/` (Windows: the `.ps1` scripts):
 4. Tokens: `POST http://localhost:8082/auth/dev-token` with `{"username":"tech1","roles":["MAINTENANCE_TECHNICIAN"]}` (also `MAINTENANCE_SUPERVISOR`, `ATCC`).
 5. Run the Postman collection, or by hand:
    - `POST :8182/api/maintenance-records` (CS-TUA) → log of replica 2: `Applied MaintenanceRecordCreated ... owner maintenance-2`; logs of replicas 1 and 3: the same line, a few ms later. `GET :8082/api/maintenance-records/{id}` → `200` with `ownerInstance: maintenance-2`, no peer call.
-   - `GET :8081/api/v2/unicorns` → CS-TUA `GROUNDED_AND_GRUMPY`.
-   - `PATCH :8282/api/maintenance-records/{id}/complete` → executed by replica 2 (`forwarding PATCH ... to the owner replica`), CS-TUA back to `AVAILABLE`, mood `HAPPY`.
+   - `GET :8081/api/aircrafts/CS-TUA` → `UNDER_MAINTENANCE`.
+   - `PATCH :8282/api/maintenance-records/{id}/complete` → executed by replica 2 (`forwarding PATCH ... to the owner replica`), CS-TUA back to `AVAILABLE`.
    - Stop replica 2 → `GET :8082/api/maintenance-records/{id}` still `200`; `PATCH .../component` → `503`. Create a record on replica 1, start replica 2 again → it applies the waiting events from `maintenance-2.maintenance` and shows that record.
    - HTTPS: add the `tls` profile (`demo,tls`) and use `https://`.
 
@@ -4167,7 +4160,6 @@ H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/ma
 | 1 - CQRS: template written on one replica, read on all | Invalid type -> 400 | POST | `{{m1}}/api/maintenance-templates` |
 | 2 - Records and the asynchronous integration with Aircraft Management | COMMAND: create record on replica 2 (CS-TUA, A-Check) | POST | `{{m2}}/api/maintenance-records` |
 | 2 - Records and the asynchronous integration with Aircraft Management | Aircraft Management: CS-TUA is UNDER_MAINTENANCE | GET | `{{am1}}/api/aircrafts/CS-TUA` |
-| 2 - Records and the asynchronous integration with Aircraft Management | Aircraft Management read model /api/v2/unicorns: CS-TUA is GROUNDED_AND_GRUMPY | GET | `{{am2}}/api/v2/unicorns` |
 | 2 - Records and the asynchronous integration with Aircraft Management | COMMAND: create record on replica 1 with the template created on replica 2 | POST | `{{m1}}/api/maintenance-records` |
 | 2 - Records and the asynchronous integration with Aircraft Management | Template not applicable to the model (E190) -> 400 | POST | `{{m1}}/api/maintenance-records` |
 | 2 - Records and the asynchronous integration with Aircraft Management | Unknown aircraft -> 404 | POST | `{{m1}}/api/maintenance-records` |
@@ -4189,7 +4181,6 @@ H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/ma
 | 4 - Commands executed by the owner replica | Invalid completion data -> 400 | PATCH | `{{m1}}/api/maintenance-records/{{recordOnM1}}/complete` |
 | 4 - Commands executed by the owner replica | US119 complete the last ongoing record of CS-TUA through replica 2 | PATCH | `{{m2}}/api/maintenance-records/{{recordOnM1}}/complete` |
 | 4 - Commands executed by the owner replica | Aircraft Management: CS-TUA is AVAILABLE again | GET | `{{am2}}/api/aircrafts/CS-TUA` |
-| 4 - Commands executed by the owner replica | /api/v2/unicorns: CS-TUA is HAPPY again | GET | `{{am1}}/api/v2/unicorns` |
 | 5 - Statistics, reports and alerts (read models) | US117 maintenance hours of the fleet | GET | `{{m2}}/api/maintenance-records/statistics/hours` |
 | 5 - Statistics, reports and alerts (read models) | US220 costs per aircraft model | GET | `{{m3}}/api/maintenance-records/reports/costs?groupBy=MODEL` |
 | 5 - Statistics, reports and alerts (read models) | US220 costs per aircraft | GET | `{{m1}}/api/maintenance-records/reports/costs?groupBy=AIRCRAFT` |
@@ -4204,13 +4195,12 @@ H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/ma
 | 6 - Security (JWT, roles, inter-service key) | Peer request without X-Service-Key -> 401 | PATCH | `{{m1}}/api/maintenance-records/{{recordOnM1}}/component` |
 | 6 - Security (JWT, roles, inter-service key) | Peer request with X-Peer-Hops 2 -> 400 | GET | `{{m1}}/api/maintenance-records/ongoing` |
 | 6 - Security (JWT, roles, inter-service key) | Health: liveness, readiness (RabbitMQ) and peers | GET | `{{m1}}/actuator/health` |
-| 7 - /api/v2/unicorns mock (CQRS read-model contract) | GET /api/v2/unicorns (mock server) - aircraft moods | GET | `{{unicornsMockUrl}}/api/v2/unicorns` |
-| 8 - Replica failure (STOP maintenance-2 first) | Record owned by replica 2 is still readable on replica 1 (200, read model) | GET | `{{m1}}/api/maintenance-records/{{recordOnM2}}` |
-| 8 - Replica failure (STOP maintenance-2 first) | Statistics still complete on replica 3 | GET | `{{m3}}/api/maintenance-records/reports/turnaround` |
-| 8 - Replica failure (STOP maintenance-2 first) | Command on a record of replica 2 -> 503 (owner down) | PATCH | `{{m1}}/api/maintenance-records/{{recordOnM2}}/component` |
-| 8 - Replica failure (STOP maintenance-2 first) | New record on replica 1 while replica 2 is down | POST | `{{m1}}/api/maintenance-records` |
-| 8 - Replica failure (STOP maintenance-2 first) | Complete it (aircraft CS-TUC released) | PATCH | `{{m1}}/api/maintenance-records/{{recordWhileDown}}/complete` |
-| 9 - Replica 2 is back (START maintenance-2 again first) | Replica 2 caught up: it has the record created while it was down | GET | `{{m2}}/api/maintenance-records/{{recordWhileDown}}` |
+| 7 - Replica failure (STOP maintenance-2 first) | Record owned by replica 2 is still readable on replica 1 (200, read model) | GET | `{{m1}}/api/maintenance-records/{{recordOnM2}}` |
+| 7 - Replica failure (STOP maintenance-2 first) | Statistics still complete on replica 3 | GET | `{{m3}}/api/maintenance-records/reports/turnaround` |
+| 7 - Replica failure (STOP maintenance-2 first) | Command on a record of replica 2 -> 503 (owner down) | PATCH | `{{m1}}/api/maintenance-records/{{recordOnM2}}/component` |
+| 7 - Replica failure (STOP maintenance-2 first) | New record on replica 1 while replica 2 is down | POST | `{{m1}}/api/maintenance-records` |
+| 7 - Replica failure (STOP maintenance-2 first) | Complete it (aircraft CS-TUC released) | PATCH | `{{m1}}/api/maintenance-records/{{recordWhileDown}}/complete` |
+| 8 - Replica 2 is back (START maintenance-2 again first) | Replica 2 caught up: it has the record created while it was down | GET | `{{m2}}/api/maintenance-records/{{recordWhileDown}}` |
 
 <a id="sec-aisafe-unicorns-mock"></a>
 

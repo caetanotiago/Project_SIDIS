@@ -77,10 +77,6 @@ The use cases are the WP#4 user stories of the PSOFT assignment (the monolith th
 
 ![Maintenance-SD-Alerts](svg/Maintenance-SD-Alerts.svg)
 
-### 4.3 The `/api/v2/unicorns` mock and Maintenance
-
-The assignment asks for a mock `/api/v2/unicorns` (aircraft moods) and for its relation with CQRS ([Unicorns-Mock.md](../../2-containers/Unicorns-Mock.md)). It is a pure **query**: a read-model contract, served by a Postman mock server and, for real, by Aircraft Management's `AIRCRAFT_MOOD` projection. Maintenance is what makes the moods change: starting a record sends the **command** B3b (`UNDER_MAINTENANCE`), Aircraft Management publishes `AircraftStatusChanged`, and its projection turns the mood into `GROUNDED_AND_GRUMPY`; completing the last record makes it `HAPPY` again. The command side (Maintenance + B3b) and the query side (`/api/v2/unicorns`) never talk directly: only the event connects them. Folders 2, 4 and 7 of the Postman collection check this.
-
 ## 5. Tests
 
 From `code/`: `./mvnw -pl maintenance -am test` (58 tests, no broker needed).
@@ -109,7 +105,7 @@ From `code/`: `./mvnw -pl maintenance -am test` (58 tests, no broker needed).
 10. A new replica C starts empty and catches up when A and B republish their state (startup synchronisation).
 11. Replica B stopped: its records are still readable on A (`200`); a command on one of them → `503`; new records on A still work.
 
-**Postman:** [postman/Maintenance.postman_collection.json](postman/Maintenance.postman_collection.json) + environment (58 requests), against the running system (RabbitMQ, Aircraft Management, Flight Routes, three Maintenance replicas): 0 setup; 1 CQRS templates; 2 records and the asynchronous integration with Aircraft Management (`/api/v2/unicorns` mood); 3 queries from read models; 4 commands executed by the owner; 5 statistics, reports and alerts; 6 security; 7 `/api/v2/unicorns` mock; 8 replica failure (stop `maintenance-2` first); 9 catch-up after restart (start it again). Requests that read another replica right after a write wait 1.5 s (eventual consistency). The databases are files, so the collection can be run again: template names carry a run id.
+**Postman:** [postman/Maintenance.postman_collection.json](postman/Maintenance.postman_collection.json) + environment (55 requests), against the running system (RabbitMQ, Aircraft Management, Flight Routes, three Maintenance replicas): 0 setup; 1 CQRS templates; 2 records and the asynchronous integration with Aircraft Management; 3 queries from read models; 4 commands executed by the owner; 5 statistics, reports and alerts; 6 security; 7 replica failure (stop `maintenance-2` first); 8 catch-up after restart (start it again). Requests that read another replica right after a write wait 1.5 s (eventual consistency). The databases are files, so the collection can be run again: template names carry a run id.
 
 ## 6. Demo
 
@@ -121,8 +117,8 @@ From `code/` (Windows: the `.ps1` scripts):
 4. Tokens: `POST http://localhost:8082/auth/dev-token` with `{"username":"tech1","roles":["MAINTENANCE_TECHNICIAN"]}` (also `MAINTENANCE_SUPERVISOR`, `ATCC`).
 5. Run the Postman collection, or by hand:
    - `POST :8182/api/maintenance-records` (CS-TUA) → log of replica 2: `Applied MaintenanceRecordCreated ... owner maintenance-2`; logs of replicas 1 and 3: the same line, a few ms later. `GET :8082/api/maintenance-records/{id}` → `200` with `ownerInstance: maintenance-2`, no peer call.
-   - `GET :8081/api/v2/unicorns` → CS-TUA `GROUNDED_AND_GRUMPY`.
-   - `PATCH :8282/api/maintenance-records/{id}/complete` → executed by replica 2 (`forwarding PATCH ... to the owner replica`), CS-TUA back to `AVAILABLE`, mood `HAPPY`.
+   - `GET :8081/api/aircrafts/CS-TUA` → `UNDER_MAINTENANCE`.
+   - `PATCH :8282/api/maintenance-records/{id}/complete` → executed by replica 2 (`forwarding PATCH ... to the owner replica`), CS-TUA back to `AVAILABLE`.
    - Stop replica 2 → `GET :8082/api/maintenance-records/{id}` still `200`; `PATCH .../component` → `503`. Create a record on replica 1, start replica 2 again → it applies the waiting events from `maintenance-2.maintenance` and shows that record.
    - HTTPS: add the `tls` profile (`demo,tls`) and use `https://`.
 

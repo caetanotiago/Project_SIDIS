@@ -37,7 +37,7 @@ deactivate M3
 AM -> AMX : AircraftStatusChanged (CS-TUA, UNDER_MAINTENANCE, version n)
 AMX -> M1 : queue maintenance-1.aircraftmanagement → KNOWN_AIRCRAFT
 AMX -> M3 : queue maintenance-3.aircraftmanagement → KNOWN_AIRCRAFT
-AMX -> AM : its own queues → REPLICATED_AIRCRAFT, AIRCRAFT_MOOD (/api/v2/unicorns)
+AMX -> AM : its own queues → REPLICATED_AIRCRAFT
 
 note over M2, AMX
   A replica that is down keeps receiving into its durable queue and applies the events when it comes back.
