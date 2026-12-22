@@ -1,0 +1,92 @@
+asyncapi: 2.6.0
+info:
+  title: AISafe Maintenance - messages (SFO saga step T3a and integration events)
+  version: "3.0.0"
+  description: |
+    Messages of the Maintenance service over RabbitMQ (SIDIS Assignment 3).
+    The SFO orchestrator (Flight Operations) sends VerifyMaintenanceWindow to the exchange aisafe.saga.commands
+    (routing key maintenance.verify-maintenance-window). The command is consumed from the shared queue
+    maintenance.saga-commands (single active consumer: one replica at a time, another takes over if it fails).
+    The reply goes to the AMQP reply_to of the command (default exchange), with the same correlation_id.
+    Every message is JSON, persistent, and carries schemaVersion (tolerant reader: unknown fields are ignored).
+servers:
+  rabbitmq:
+    url: rabbitmq:5672
+    protocol: amqp
+    protocolVersion: 0-9-1
+channels:
+  aisafe.saga.commands/maintenance.verify-maintenance-window:
+    description: Step T3a of the SFO saga (command from the orchestrator).
+    bindings:
+      amqp:
+        is: routingKey
+        exchange: { name: aisafe.saga.commands, type: direct, durable: true, autoDelete: false }
+    subscribe:
+      operationId: verifyMaintenanceWindow
+      message: { $ref: '#/components/messages/VerifyMaintenanceWindow' }
+  reply_to:
+    description: Reply queue named by the reply_to property of the command (orchestrator's queue).
+    publish:
+      operationId: maintenanceWindowReply
+      message:
+        oneOf:
+          - $ref: '#/components/messages/MaintenanceWindowVerified'
+          - $ref: '#/components/messages/MaintenanceWindowRejected'
+  aisafe.maintenance.events:
+    description: Integration events of Maintenance (Assignment 2), state-carrying, published after the commit.
+    bindings:
+      amqp:
+        is: routingKey
+        exchange: { name: aisafe.maintenance.events, type: topic, durable: true, autoDelete: false }
+    publish:
+      operationId: maintenanceEvents
+      message:
+        oneOf:
+          - $ref: '#/components/messages/MaintenanceRecordEvent'
+components:
+  messageTraits:
+    sagaHeaders:
+      headers:
+        type: object
+        properties:
+          x-saga-id: { type: string, description: Saga instance id (also in the body) }
+          x-saga-step: { type: string, example: T3a }
+          traceparent: { type: string, description: W3C trace context, propagated from the command to the reply }
+          X-Correlation-Id: { type: string }
+      correlationId:
+        location: $message.header#/correlation_id
+  messages:
+    VerifyMaintenanceWindow:
+      name: VerifyMaintenanceWindow
+      contentType: application/json
+      traits: [ { $ref: '#/components/messageTraits/sagaHeaders' } ]
+      payload: { $ref: 'verify-maintenance-window.schema.json' }
+      examples:
+        - payload:
+            commandId: 6b0d7c5e-3c3b-4f8e-9a0c-2b6b8b3f2a11
+            commandType: VerifyMaintenanceWindow
+            schemaVersion: 1
+            sagaId: sfo-0001
+            sagaType: SFO
+            step: T3a
+            aircraftRegistration: CS-TUA
+            windowStart: "2026-12-30T10:00:00Z"
+            windowEnd: "2026-12-30T12:30:00Z"
+            issuedAt: "2026-12-29T18:00:00Z"
+    MaintenanceWindowVerified:
+      name: MaintenanceWindowVerified
+      contentType: application/json
+      traits: [ { $ref: '#/components/messageTraits/sagaHeaders' } ]
+      payload: { $ref: 'maintenance-window-reply.schema.json' }
+    MaintenanceWindowRejected:
+      name: MaintenanceWindowRejected
+      contentType: application/json
+      traits: [ { $ref: '#/components/messageTraits/sagaHeaders' } ]
+      payload: { $ref: 'maintenance-window-reply.schema.json' }
+    MaintenanceRecordEvent:
+      name: MaintenanceRecordCreated | MaintenanceRecordCategorized | MaintenanceRecordCompleted
+      contentType: application/json
+      description: Envelope IntegrationEvent (eventId, eventType, timestamp, sourceService, sourceInstance, aggregateId, payload); see docs/2-containers/Integration-Contracts.md section 9.
+      payload:
+        type: object
+        required: [eventId, eventType, timestamp, sourceService, sourceInstance, aggregateId, payload]

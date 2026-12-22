@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aisafe.example/contracts/maintenance/maintenance-window-reply.schema.json",
+  "title": "MaintenanceWindowVerified / MaintenanceWindowRejected (reply of step T3a), schemaVersion 1",
+  "type": "object",
+  "required": ["commandId", "replyType", "schemaVersion", "sagaId", "outcome", "aircraftRegistration",
+               "windowStart", "windowEnd", "findings", "respondedBy", "respondedAt"],
+  "properties": {
+    "commandId": { "type": "string" },
+    "replyType": { "enum": ["MaintenanceWindowVerified", "MaintenanceWindowRejected"] },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "sagaId": { "type": "string" },
+    "step": { "type": ["string", "null"] },
+    "outcome": { "enum": ["SUCCESS", "FAILURE"] },
+    "aircraftRegistration": { "type": ["string", "null"] },
+    "windowStart": { "type": ["string", "null"], "format": "date-time" },
+    "windowEnd": { "type": ["string", "null"], "format": "date-time" },
+    "reason": { "enum": [null, "ONGOING_MAINTENANCE", "MAINTENANCE_DUE", "UNKNOWN_AIRCRAFT", "INVALID_COMMAND"] },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "reference", "description"],
+        "properties": {
+          "type": { "type": "string", "examples": ["ONGOING_RECORD", "DUE_CALENDAR_DAYS", "DUE_FLIGHT_HOURS"] },
+          "reference": { "type": ["string", "null"] },
+          "description": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "respondedBy": { "type": "string", "description": "instanceId of the replica that answered" },
+    "respondedAt": { "type": "string", "format": "date-time" }
+  },
+  "allOf": [
+    { "if": { "properties": { "outcome": { "const": "SUCCESS" } } },
+      "then": { "properties": { "replyType": { "const": "MaintenanceWindowVerified" }, "reason": { "const": null } } } },
+    { "if": { "properties": { "outcome": { "const": "FAILURE" } } },
+      "then": { "properties": { "replyType": { "const": "MaintenanceWindowRejected" } }, "required": ["reason"] } }
+  ],
+  "additionalProperties": false
+}

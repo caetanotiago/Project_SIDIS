@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aisafe.example/contracts/maintenance/verify-maintenance-window.schema.json",
+  "title": "VerifyMaintenanceWindow (SFO saga, step T3a), schemaVersion 1",
+  "type": "object",
+  "required": ["commandId", "sagaId", "aircraftRegistration", "windowStart", "windowEnd"],
+  "properties": {
+    "commandId": { "type": "string", "minLength": 1, "description": "Idempotency key: the same commandId is processed once" },
+    "commandType": { "const": "VerifyMaintenanceWindow" },
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "sagaId": { "type": "string", "minLength": 1 },
+    "sagaType": { "type": "string", "examples": ["SFO"] },
+    "step": { "type": "string", "examples": ["T3a"] },
+    "aircraftRegistration": { "type": "string", "minLength": 1 },
+    "windowStart": { "type": "string", "format": "date-time" },
+    "windowEnd": { "type": "string", "format": "date-time", "description": "Must be after windowStart" },
+    "replyTo": { "type": "string", "description": "Used only when the AMQP reply_to property is missing" },
+    "issuedAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": true
+}

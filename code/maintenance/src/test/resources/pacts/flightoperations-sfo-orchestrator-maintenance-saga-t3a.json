@@ -1,0 +1,84 @@
+{
+  "consumer": { "name": "flightoperations-sfo-orchestrator" },
+  "provider": { "name": "maintenance-saga-t3a" },
+  "messages": [
+    {
+      "description": "a MaintenanceWindowVerified reply to VerifyMaintenanceWindow",
+      "providerStates": [ { "name": "the aircraft has no ongoing or due maintenance in the window" } ],
+      "contents": {
+        "commandId": "6b0d7c5e-3c3b-4f8e-9a0c-2b6b8b3f2a11",
+        "replyType": "MaintenanceWindowVerified",
+        "schemaVersion": 1,
+        "sagaId": "sfo-0001",
+        "step": "T3a",
+        "outcome": "SUCCESS",
+        "aircraftRegistration": "CS-TUA",
+        "windowStart": "2026-12-30T10:00:00Z",
+        "windowEnd": "2026-12-30T12:30:00Z",
+        "findings": [],
+        "respondedBy": "maintenance-1",
+        "respondedAt": "2026-12-29T18:00:01Z"
+      },
+      "metaData": { "contentType": "application/json" },
+      "matchingRules": {
+        "body": {
+          "$.commandId": { "matchers": [ { "match": "type" } ] },
+          "$.replyType": { "matchers": [ { "match": "regex", "regex": "^MaintenanceWindowVerified$" } ] },
+          "$.schemaVersion": { "matchers": [ { "match": "integer" } ] },
+          "$.sagaId": { "matchers": [ { "match": "type" } ] },
+          "$.step": { "matchers": [ { "match": "type" } ] },
+          "$.outcome": { "matchers": [ { "match": "regex", "regex": "^SUCCESS$" } ] },
+          "$.aircraftRegistration": { "matchers": [ { "match": "type" } ] },
+          "$.windowStart": { "matchers": [ { "match": "timestamp", "timestamp": "yyyy-MM-dd'T'HH:mm:ssX" } ] },
+          "$.windowEnd": { "matchers": [ { "match": "timestamp", "timestamp": "yyyy-MM-dd'T'HH:mm:ssX" } ] },
+          "$.findings": { "matchers": [ { "match": "type", "min": 0 } ] },
+          "$.respondedBy": { "matchers": [ { "match": "type" } ] },
+          "$.respondedAt": { "matchers": [ { "match": "type" } ] }
+        }
+      }
+    },
+    {
+      "description": "a MaintenanceWindowRejected reply to VerifyMaintenanceWindow",
+      "providerStates": [ { "name": "the aircraft has maintenance due before the end of the window" } ],
+      "contents": {
+        "commandId": "0e2a4f9b-1d7c-4b3e-8f5a-6c9d2e1b7a44",
+        "replyType": "MaintenanceWindowRejected",
+        "schemaVersion": 1,
+        "sagaId": "sfo-0002",
+        "step": "T3a",
+        "outcome": "FAILURE",
+        "aircraftRegistration": "CS-TUA",
+        "windowStart": "2026-12-30T10:00:00Z",
+        "windowEnd": "2026-12-30T12:30:00Z",
+        "reason": "MAINTENANCE_DUE",
+        "findings": [
+          { "type": "DUE_CALENDAR_DAYS", "reference": "a-check", "description": "Aircraft CS-TUA is due for 'A-Check'" }
+        ],
+        "respondedBy": "maintenance-1",
+        "respondedAt": "2026-12-29T18:00:01Z"
+      },
+      "metaData": { "contentType": "application/json" },
+      "matchingRules": {
+        "body": {
+          "$.commandId": { "matchers": [ { "match": "type" } ] },
+          "$.replyType": { "matchers": [ { "match": "regex", "regex": "^MaintenanceWindowRejected$" } ] },
+          "$.sagaId": { "matchers": [ { "match": "type" } ] },
+          "$.outcome": { "matchers": [ { "match": "regex", "regex": "^FAILURE$" } ] },
+          "$.reason": { "matchers": [ { "match": "regex", "regex": "^(ONGOING_MAINTENANCE|MAINTENANCE_DUE|UNKNOWN_AIRCRAFT|INVALID_COMMAND)$" } ] },
+          "$.findings": { "matchers": [ { "match": "type", "min": 1 } ] },
+          "$.findings[*].type": { "matchers": [ { "match": "type" } ] },
+          "$.findings[*].reference": { "matchers": [ { "match": "type" } ] },
+          "$.findings[*].description": { "matchers": [ { "match": "type" } ] },
+          "$.aircraftRegistration": { "matchers": [ { "match": "type" } ] },
+          "$.windowStart": { "matchers": [ { "match": "type" } ] },
+          "$.windowEnd": { "matchers": [ { "match": "type" } ] },
+          "$.respondedBy": { "matchers": [ { "match": "type" } ] },
+          "$.respondedAt": { "matchers": [ { "match": "type" } ] },
+          "$.schemaVersion": { "matchers": [ { "match": "integer" } ] },
+          "$.step": { "matchers": [ { "match": "type" } ] }
+        }
+      }
+    }
+  ],
+  "metadata": { "pactSpecification": { "version": "3.0.0" } }
+}
