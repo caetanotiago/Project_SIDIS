@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class FleetDirectory {
@@ -48,6 +49,16 @@ public class FleetDirectory {
                     log.info("Aircraft {} not in the local copy yet: read from Aircraft Management (B3a)", registration);
                     return remote;
                 });
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<AircraftSnapshot> knownAircraft(String registration) {
+        return aircraft.findByRegistrationNumberIgnoreCase(registration).map(KnownAircraft::toSnapshot);
+    }
+
+    @Transactional(readOnly = true)
+    public FlightHours localFlightHours() {
+        return hoursFromEvents();
     }
 
     @Transactional
@@ -99,6 +110,10 @@ public class FleetDirectory {
                 return new FlightHours(Map.of(), true);
             }
         }
+        return hoursFromEvents();
+    }
+
+    private FlightHours hoursFromEvents() {
         Map<String, Double> hours = new HashMap<>();
         for (Object[] row : flights.sumMinutesByAircraft()) {
             if (row[0] != null && row[1] != null) {

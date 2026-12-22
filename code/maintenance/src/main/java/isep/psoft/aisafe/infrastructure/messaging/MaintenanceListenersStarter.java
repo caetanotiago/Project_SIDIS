@@ -17,7 +17,7 @@ import java.util.List;
 public class MaintenanceListenersStarter {
 
     static final List<String> LISTENERS = List.of("maintenance-events", "maintenance-aircraftmanagement-events",
-            "maintenance-flightroutes-events");
+            "maintenance-flightroutes-events", "maintenance-saga-commands");
 
     private static final Logger log = LoggerFactory.getLogger(MaintenanceListenersStarter.class);
 

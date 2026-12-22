@@ -5,6 +5,9 @@ import com.sun.net.httpserver.HttpServer;
 import isep.psoft.aisafe.maintenance.bootstrap.ReferenceTemplatesBootstrap;
 import isep.psoft.aisafe.maintenance.command.MaintenanceStateRepublisher;
 import isep.psoft.aisafe.maintenance.domain.MaintenanceTemplate;
+import isep.psoft.aisafe.maintenance.saga.MaintenanceWindowCommandHandler;
+import isep.psoft.aisafe.maintenance.saga.SagaCommandLogRepository;
+import isep.psoft.aisafe.maintenance.saga.VerifyMaintenanceWindowCommand;
 import isep.psoft.aisafe.support.InProcessEventBus;
 import isep.sidis.common.http.AisafeHeaders;
 import isep.sidis.common.messaging.IntegrationEvent;
@@ -28,6 +31,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -324,6 +328,65 @@ class MaintenanceReplicaCollaborationTest {
         assertEquals(200, completed.statusCode(), completed.body());
         assertEquals("true", completed.headers().firstValue("X-Aircraft-Released").orElse(null));
         assertEquals("AVAILABLE", AIRCRAFT_STATUS.get("CS-TUE"));
+    }
+
+    @Test
+    @Order(12)
+    void sagaStepT3aChecksTheMaintenanceWindowAndDuplicateCommandsAreNotProcessedAgain() throws Exception {
+        JwtTokenProvider jwt = replicaA.getBean(JwtTokenProvider.class);
+        String planner = jwt.generateToken("planner-it", List.of("ROLE_FLIGHT_PLANNER"));
+        String auditor = jwt.generateToken("auditor-it", List.of("ROLE_AUDITOR"));
+        Instant tomorrow = Instant.now().plus(Duration.ofDays(1));
+
+        JsonNode free = json(send("GET", urlA + "/api/v3/maintenance-windows/CS-TUF?from=" + tomorrow + "&to="
+                + tomorrow.plus(Duration.ofHours(2)), null, planner));
+        assertTrue(free.get("available").asBoolean(), free.toString());
+
+        Instant later = Instant.now().plus(Duration.ofDays(111));
+        JsonNode due = json(send("GET", urlA + "/api/v3/maintenance-windows/CS-TUF?from=" + later + "&to="
+                + later.plus(Duration.ofHours(2)), null, planner));
+        assertFalse(due.get("available").asBoolean());
+        assertEquals("MAINTENANCE_DUE", due.get("reason").asString());
+        assertEquals("DUE_CALENDAR_DAYS", due.get("findings").get(0).get("type").asString());
+
+        assertEquals(403, send("GET", urlA + "/api/v3/maintenance-windows/CS-TUF?from=" + tomorrow + "&to="
+                + tomorrow.plus(Duration.ofHours(2)), null, tech).statusCode());
+        assertEquals(400, send("GET", urlA + "/api/v3/maintenance-windows/CS-TUF?from=" + tomorrow + "&to="
+                + tomorrow.minus(Duration.ofHours(2)), null, planner).statusCode());
+
+        String recordId = json(send("POST", urlA + "/api/maintenance-records", record("CS-TUE", A_CHECK_ID, null), tech))
+                .get("id").asString();
+        MaintenanceWindowCommandHandler handler = replicaA.getBean(MaintenanceWindowCommandHandler.class);
+        VerifyMaintenanceWindowCommand command = new VerifyMaintenanceWindowCommand(UUID.randomUUID().toString(),
+                "VerifyMaintenanceWindow", 1, "saga-it-1", "SFO", "T3a", "CS-TUE", tomorrow,
+                tomorrow.plus(Duration.ofHours(2)), null, Instant.now());
+
+        MaintenanceWindowCommandHandler.Handled first = handler.handle(command);
+        assertFalse(first.duplicate());
+        assertEquals("FAILURE", first.reply().outcome());
+        assertEquals("ONGOING_MAINTENANCE", first.reply().reason());
+
+        MaintenanceWindowCommandHandler.Handled again = handler.handle(command);
+        assertTrue(again.duplicate());
+        assertEquals(first.reply(), again.reply(), "the duplicate gets exactly the stored reply");
+
+        VerifyMaintenanceWindowCommand unknown = new VerifyMaintenanceWindowCommand(UUID.randomUUID().toString(),
+                "VerifyMaintenanceWindow", 1, "saga-it-2", "SFO", "T3a", "CS-ZZZ", tomorrow,
+                tomorrow.plus(Duration.ofHours(2)), null, Instant.now());
+        assertEquals("UNKNOWN_AIRCRAFT", handler.handle(unknown).reply().reason());
+        VerifyMaintenanceWindowCommand badWindow = new VerifyMaintenanceWindowCommand(UUID.randomUUID().toString(),
+                "VerifyMaintenanceWindow", 1, "saga-it-3", "SFO", "T3a", "CS-TUF", tomorrow, tomorrow, null,
+                Instant.now());
+        assertEquals("INVALID_COMMAND", handler.handle(badWindow).reply().reason());
+        assertTrue(replicaA.getBean(SagaCommandLogRepository.class)
+                .existsById(unknown.commandId()), "the failure reply is stored too");
+
+        JsonNode logged = json(send("GET", urlA + "/api/v3/saga-commands/" + command.commandId(), null, auditor));
+        assertEquals(2, logged.get("deliveries").asInt());
+        assertEquals("it-maintenance-A", logged.get("handledBy").asString());
+
+        assertEquals(200, send("PATCH", urlA + "/api/maintenance-records/" + recordId + "/complete",
+                "{\"notes\":\"done\",\"cost\":100,\"actualDurationMinutes\":60}", tech).statusCode());
     }
 
     private static IntegrationEvent<Map<String, Object>> aircraftEvent(String type, String reg, String model,
