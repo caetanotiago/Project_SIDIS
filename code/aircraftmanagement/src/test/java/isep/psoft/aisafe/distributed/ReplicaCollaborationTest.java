@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <p>Covers: commands stored on the replica that received them (owner), read-your-writes on the owner, every GET
  * answered from the local read model (no peer calls, no X-Partial-Response), uniqueness and model existence checked
- * on the read models, updates forwarded to the owner and converging on both replicas, the unicorns projection,
+ * on the read models, updates forwarded to the owner and converging on both replicas,
  * US203/US204/US206 computed from Flight Routes events (no HTTP to Flight Routes), idempotent consumption, and a
  * replica failure (the survivor keeps answering reads, but cannot execute writes owned by the failed replica).
  */
@@ -136,7 +136,7 @@ class ReplicaCollaborationTest {
 
     @Test
     @Order(4)
-    void statusChangeIsForwardedToTheOwnerAndBothReadModelsAndMoodsConverge() throws Exception {
+    void statusChangeIsForwardedToTheOwnerAndBothReadModelsConverge() throws Exception {
         // CS-TUA is owned by B: the PATCH reaches A, which forwards it to B (B3b stays synchronous)
         HttpResponse<String> patched = send(atcc, "PATCH", urlA + "/api/aircrafts/CS-TUA/status",
                 "{\"status\":\"UNDER_MAINTENANCE\"}");
@@ -146,11 +146,8 @@ class ReplicaCollaborationTest {
         for (String url : List.of(urlA, urlB)) {
             assertEquals("UNDER_MAINTENANCE", json(send(atcc, "GET", url + "/api/aircrafts/CS-TUA", null))
                     .get("status").asString());
-            Map<String, JsonNode> moods = byRegistration(json(send(atcc, "GET", url + "/api/v2/unicorns", null)));
-            assertEquals("GROUNDED_AND_GRUMPY", moods.get("CS-TUA").get("mood").asString());
-            assertEquals("HAPPY", moods.get("CS-TUC").get("mood").asString());
-            assertEquals("read-model", moods.get("CS-TUA").get("source").asString());
-            assertFalse(moods.get("CS-TUA").get("timestamp").asString().isBlank());
+            assertEquals("AVAILABLE", json(send(atcc, "GET", url + "/api/aircrafts/CS-TUC", null))
+                    .get("status").asString());
         }
         assertEquals(1L, replicaA.getBean(ReplicatedAircraftRepository.class).findById("CS-TUA").orElseThrow()
                 .getSourceVersion(), "A's read model has the owner's new version");
@@ -160,8 +157,8 @@ class ReplicaCollaborationTest {
                 .statusCode());
         assertEquals(409, send(atcc, "PATCH", urlB + "/api/aircrafts/CS-TUC/status",
                 "{\"status\":\"UNDER_MAINTENANCE\"}").statusCode());
-        assertEquals("BUSY", byRegistration(json(send(atcc, "GET", urlB + "/api/v2/unicorns", null)))
-                .get("CS-TUC").get("mood").asString());
+        assertEquals("IN_FLIGHT", json(send(atcc, "GET", urlB + "/api/aircrafts/CS-TUC", null))
+                .get("status").asString());
     }
 
     @Test
@@ -225,8 +222,8 @@ class ReplicaCollaborationTest {
             assertEquals(List.of("CS-TUA", "CS-TUC"), registrations(fleet.get("content")));
             assertEquals(12000.0, json(send(atcc, "GET", urlC + "/api/aircraft-models/A330", null))
                     .get("maximumRange").asDouble(), "current state, after the US201 update");
-            assertEquals("GROUNDED_AND_GRUMPY", byRegistration(json(send(atcc, "GET", urlC + "/api/v2/unicorns", null)))
-                    .get("CS-TUA").get("mood").asString());
+            assertEquals("UNDER_MAINTENANCE", json(send(atcc, "GET", urlC + "/api/aircrafts/CS-TUA", null))
+                    .get("status").asString());
 
             // A replica ignores its own request; the peers' read models are unchanged by the republication
             replicaA.getBean(ReadModelSynchronizer.class).onSyncRequested("it-A");
@@ -239,7 +236,7 @@ class ReplicaCollaborationTest {
     @Test
     @Order(8)
     void securityAndHealthProbes() throws Exception {
-        HttpResponse<String> noToken = HTTP.send(HttpRequest.newBuilder(URI.create(urlA + "/api/v2/unicorns")).GET().build(),
+        HttpResponse<String> noToken = HTTP.send(HttpRequest.newBuilder(URI.create(urlA + "/api/aircrafts")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(401, noToken.statusCode());
 
@@ -255,11 +252,11 @@ class ReplicaCollaborationTest {
     void whenAReplicaFailsTheOtherKeepsAnsweringReadsFromItsReadModel() throws Exception {
         replicaB.close(); // simulates the failure of replica B
 
-        // CS-TUA (owned by B) is still readable on A, and so is its mood
+        // CS-TUA (owned by B) is still readable on A, and so is the whole fleet
         assertEquals(200, send(atcc, "GET", urlA + "/api/aircrafts/CS-TUA", null).statusCode());
-        HttpResponse<String> unicorns = send(atcc, "GET", urlA + "/api/v2/unicorns", null);
-        assertEquals(200, unicorns.statusCode());
-        assertEquals(2, json(unicorns).size());
+        HttpResponse<String> fleet = send(atcc, "GET", urlA + "/api/aircrafts", null);
+        assertEquals(200, fleet.statusCode());
+        assertEquals(2, json(fleet).get("totalElements").asInt());
 
         // ...but it cannot be changed while its owner is down; A's own aircraft can
         assertEquals(503, send(atcc, "PATCH", urlA + "/api/aircrafts/CS-TUA/status", "{\"status\":\"AVAILABLE\"}")
@@ -346,10 +343,6 @@ class ReplicaCollaborationTest {
         List<String> ids = new ArrayList<>();
         array.forEach(n -> ids.add(n.get("id").asString()));
         return ids.stream().sorted().toList();
-    }
-
-    private static Map<String, JsonNode> byRegistration(JsonNode array) {
-        return byRegistration(array, "registration");
     }
 
     private static Map<String, JsonNode> byRegistration(JsonNode array, String field) {

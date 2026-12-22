@@ -10,9 +10,6 @@ package controllers {
     class AircraftStatisticsController
     class AircraftModelStatisticsController
     class AircraftAvailabilityController
-    class UnicornsController {
-        + moods() : List<AircraftMoodDTO>
-    }
 }
 
 package command {
@@ -71,9 +68,6 @@ package query {
     class AircraftModelProjection
     class ReplicatedAircraft <<read model>>
     class ReplicatedAircraftModel <<read model>>
-    class AircraftMood <<read model>> {
-        + {static} moodOf(String) : String
-    }
     class SearchAircraftsService
     class SearchAircraftModelsService
     class AircraftAvailabilityService
@@ -81,7 +75,6 @@ package query {
     class TopUtilizedModelsService
     class FindCompatibleRoutesService
     class FlightMinutesService
-    class AircraftMoodQueryService
     package "query.external" as qext {
         class FlightRoutesEventsListener <<@RabbitListener>>
         class FlightRoutesEventsProjection
@@ -119,7 +112,6 @@ AircraftStatisticsController --> CalculateOperationalHoursService
 AircraftStatisticsController --> FindCompatibleRoutesService
 AircraftModelStatisticsController --> TopUtilizedModelsService
 AircraftAvailabilityController --> AircraftAvailabilityService
-UnicornsController --> AircraftMoodQueryService
 
 CreateAircraftService --> Aircraft
 CreateAircraftModelService --> AircraftModel
@@ -148,7 +140,6 @@ AircraftManagementEventsListener --> AircraftManagementEventRouter
 AircraftManagementEventRouter --> AircraftProjection
 AircraftManagementEventRouter --> AircraftModelProjection
 AircraftProjection --> ReplicatedAircraft
-AircraftProjection --> AircraftMood
 AircraftModelProjection --> ReplicatedAircraftModel
 AircraftProjection --> IdempotentEventHandler
 AircraftModelProjection --> IdempotentEventHandler
@@ -169,7 +160,6 @@ FlightMinutesService --> KnownScheduledFlight
 FindCompatibleRoutesService --> SearchAircraftsService
 FindCompatibleRoutesService --> SearchAircraftModelsService
 FindCompatibleRoutesService --> KnownRoute
-AircraftMoodQueryService --> AircraftMood
 
 AircraftEventPayload ..> Aircraft : of()
 AircraftModelEventPayload ..> AircraftModel : of()

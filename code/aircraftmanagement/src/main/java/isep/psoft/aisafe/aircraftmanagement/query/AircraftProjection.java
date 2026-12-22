@@ -10,10 +10,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-
 /**
- * Applies aircraft events to this replica's read models {@code REPLICATED_AIRCRAFT} and {@code AIRCRAFT_MOOD}
+ * Applies aircraft events to this replica's read model {@code REPLICATED_AIRCRAFT}
  * (same rules as {@code RouteProjection} in Flight Routes):
  * <ul>
  *   <li><b>Idempotent:</b> an {@code eventId} already processed by this replica is ignored, and the record of the
@@ -25,7 +23,6 @@ import java.time.Clock;
  *       stored one is ignored (e.g. a message replayed from the DLQ).</li>
  *   <li>An unknown {@code eventType} is ignored (logged).</li>
  * </ul>
- * Both tables are updated by the SAME event in ONE transaction: one event id, recorded once.
  */
 @Service
 public class AircraftProjection {
@@ -33,14 +30,10 @@ public class AircraftProjection {
     private static final Logger log = LoggerFactory.getLogger(AircraftProjection.class);
 
     private final ReplicatedAircraftRepository aircraft;
-    private final AircraftMoodRepository moods;
     private final IdempotentEventHandler idempotent;
-    private final Clock clock = Clock.systemUTC();
 
-    public AircraftProjection(ReplicatedAircraftRepository aircraft, AircraftMoodRepository moods,
-                              ProcessedEventStore processedEvents) {
+    public AircraftProjection(ReplicatedAircraftRepository aircraft, ProcessedEventStore processedEvents) {
         this.aircraft = aircraft;
-        this.moods = moods;
         this.idempotent = new IdempotentEventHandler(processedEvents);
     }
 
@@ -71,11 +64,6 @@ public class AircraftProjection {
         }
         row.apply(p, event.sourceInstance(), event.eventId().toString(), event.timestamp());
         aircraft.save(row);
-
-        AircraftMood mood = moods.findById(p.registrationNumber())
-                .orElseGet(() -> new AircraftMood(p.registrationNumber()));
-        mood.apply(row.getModelName(), row.getStatus(), clock.instant());
-        moods.save(mood);
 
         log.info("Applied {} for aircraft {} ({}, status {}, owner {}, version {})", event.eventType(),
                 p.registrationNumber(), row.getModelName(), row.getStatus(), event.sourceInstance(), p.version());

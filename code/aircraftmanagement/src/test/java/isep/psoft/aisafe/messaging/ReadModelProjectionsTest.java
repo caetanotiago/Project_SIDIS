@@ -8,7 +8,6 @@ import isep.psoft.aisafe.aircraftmanagement.events.AircraftModelEventPayload;
 import isep.psoft.aisafe.aircraftmanagement.events.AircraftModelEvents;
 import isep.psoft.aisafe.aircraftmanagement.query.AircraftManagementEventRouter;
 import isep.psoft.aisafe.aircraftmanagement.query.AircraftManagementEventsListener;
-import isep.psoft.aisafe.aircraftmanagement.query.AircraftMoodRepository;
 import isep.psoft.aisafe.aircraftmanagement.query.ReplicatedAircraftRepository;
 import isep.psoft.aisafe.aircraftmanagement.query.SearchAircraftModelsService;
 import isep.psoft.aisafe.aircraftmanagement.query.external.FlightRoutesEventsListener;
@@ -44,7 +43,6 @@ class ReadModelProjectionsTest {
     private static ConfigurableApplicationContext replica;
     private static AircraftManagementEventRouter router;
     private static ReplicatedAircraftRepository aircraft;
-    private static AircraftMoodRepository moods;
 
     @BeforeAll
     static void start() throws IOException {
@@ -57,7 +55,6 @@ class ReadModelProjectionsTest {
                 "--logging.file.name=target/it-logs/projection.log");
         router = replica.getBean(AircraftManagementEventRouter.class);
         aircraft = replica.getBean(ReplicatedAircraftRepository.class);
-        moods = replica.getBean(AircraftMoodRepository.class);
     }
 
     @AfterAll
@@ -89,7 +86,7 @@ class ReadModelProjectionsTest {
         assertTrue(router.apply(registered));
         assertFalse(router.apply(registered), "same eventId twice -> duplicate, ignored");
         assertTrue(replica.getBean(ProcessedEventRepository.class).existsById(registered.eventId().toString()));
-        assertEquals("HAPPY", moods.findById("CS-PRJ").orElseThrow().getMood());
+        assertEquals("AVAILABLE", aircraft.findById("CS-PRJ").orElseThrow().getStatus());
 
         // Status-only event: null fields keep their value
         assertTrue(router.apply(wire(AircraftEvents.AIRCRAFT_STATUS_CHANGED, "CS-PRJ",
@@ -104,7 +101,6 @@ class ReadModelProjectionsTest {
         assertEquals(180, row.getSeatingCapacity());
         assertEquals(2L, row.getSourceVersion());
         assertEquals("aircraftmanagement-9", row.getOwnerInstance());
-        assertEquals("GROUNDED_AND_GRUMPY", moods.findById("CS-PRJ").orElseThrow().getMood());
     }
 
     @Test

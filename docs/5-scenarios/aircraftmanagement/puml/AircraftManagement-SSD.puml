@@ -61,11 +61,6 @@ activate SYS
 SYS --> ATCC : 200 OK (AircraftAvailabilityDTO)
 deactivate SYS
 
-ATCC -> SYS : GET /api/v2/unicorns
-activate SYS
-SYS --> ATCC : 200 OK (List<AircraftMoodDTO>)
-deactivate SYS
-
 == Asynchronous (RabbitMQ) ==
 
 FR ->> SYS : RouteCreated / RouteUpdated / ScheduledFlightCreated\n(aisafe.flightroutes.events)

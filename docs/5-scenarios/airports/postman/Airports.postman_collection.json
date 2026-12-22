@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "AISafe - Airports (Assignment 2: CQRS + AMQP)",
-    "description": "Testes de integração da componente Airports no Assignment 2 (CQRS, RabbitMQ, Database-per-Service, 2 réplicas).\n\nPré-requisitos (a partir de code/):\n1. Docker Desktop aberto e infra/.env criado (copiar infra/.env.example).\n2. `.\\scripts\\start-all.ps1 -Replicas 2 -Profiles demo` (arranca o RabbitMQ, os 4 serviços e os dados demo: OPO e LIS na réplica 1, MAD e CDG na réplica 2; o Flight Routes publica as rotas demo).\n3. Environment `AISafe Airports - local replicas`, com rabbitUser/rabbitPassword iguais aos de infra/.env.\n\nCorrer as pastas por ordem (Runner). Antes da pasta 6, PARAR a réplica 2.\n\nO mock obrigatório /api/v2/unicorns (mood dos aviões, read model) é comum ao grupo e está em docs/5-scenarios/unicorns/postman (explicação: docs/2-containers/Unicorns-Mock.md).",
+    "description": "Testes de integração da componente Airports no Assignment 2 (CQRS, RabbitMQ, Database-per-Service, 2 réplicas).\n\nPré-requisitos (a partir de code/):\n1. Docker Desktop aberto e infra/.env criado (copiar infra/.env.example).\n2. `.\\scripts\\start-all.ps1 -Replicas 2 -Profiles demo` (arranca o RabbitMQ, os 4 serviços e os dados demo: OPO e LIS na réplica 1, MAD e CDG na réplica 2; o Flight Routes publica as rotas demo).\n3. Environment `AISafe Airports - local replicas`, com rabbitUser/rabbitPassword iguais aos de infra/.env.\n\nCorrer as pastas por ordem (Runner). Antes da pasta 6, PARAR a réplica 2.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [

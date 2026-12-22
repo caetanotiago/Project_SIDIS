@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "AISafe - Aircraft Management (SIDIS)",
-    "description": "Tests of Aircraft Management (WP#1) with 3 replicas (SIDIS Assignments 1 and 2).\n\nAssignment 2 (CQRS + RabbitMQ): every GET is answered from the LOCAL read model of the replica, which holds the aircraft and models of all replicas (built from events), so no GET depends on the peers and X-Partial-Response is no longer used. Commands (POST, PATCH) run on the replica that owns the entity; a PATCH sent to another replica is forwarded to the owner. US203/US204/US206 read Flight Routes data from local read models fed by its events. /api/v2/unicorns is a real projection.\n\nPrerequisite: RabbitMQ (infra/.env + Docker, see docs/README.md), then from code/: `./scripts/start-all.sh 3 demo` (or `.\\scripts\\start-all.ps1 -Profiles demo`). Folders 0-6 only need the 3 Aircraft Management replicas (`./scripts/start-replicas.sh aircraftmanagement demo`) plus the broker; folder 7 also needs Flight Routes (fr1, fr2) and Airports (ap1). The databases are files (code/data/): data survives restarts and every run uses random identifiers.\n\nUse the environment AircraftManagement.postman_environment.json and run the folders IN ORDER with the Collection Runner or newman (the polling requests repeat themselves with setNextRequest, which a single \"Send\" does not do). MANUAL step: before folder 8 STOP replica 3 (port 8281).",
+    "description": "Tests of Aircraft Management (WP#1) with 3 replicas (SIDIS Assignments 1 and 2).\n\nAssignment 2 (CQRS + RabbitMQ): every GET is answered from the LOCAL read model of the replica, which holds the aircraft and models of all replicas (built from events), so no GET depends on the peers and X-Partial-Response is no longer used. Commands (POST, PATCH) run on the replica that owns the entity; a PATCH sent to another replica is forwarded to the owner. US203/US204/US206 read Flight Routes data from local read models fed by its events.\n\nPrerequisite: RabbitMQ (infra/.env + Docker, see docs/README.md), then from code/: `./scripts/start-all.sh 3 demo` (or `.\\scripts\\start-all.ps1 -Profiles demo`). Folders 0-6 only need the 3 Aircraft Management replicas (`./scripts/start-replicas.sh aircraftmanagement demo`) plus the broker; folder 7 also needs Flight Routes (fr1, fr2) and Airports (ap1). The databases are files (code/data/): data survives restarts and every run uses random identifiers.\n\nUse the environment AircraftManagement.postman_environment.json and run the folders IN ORDER with the Collection Runner or newman (the polling requests repeat themselves with setNextRequest, which a single \"Send\" does not do). MANUAL step: before folder 8 STOP replica 3 (port 8281).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -2453,15 +2453,15 @@
       "description": "US203, US204 and US206 read KNOWN_ROUTE and KNOWN_SCHEDULED_FLIGHT, fed by RouteCreated/RouteUpdated and ScheduledFlightCreated of Flight Routes (queue <instanceId>.flightroutes). They answer even with Flight Routes down. Folder 7 shows the end-to-end flow with Flight Routes running."
     },
     {
-      "name": "6 - /api/v2/unicorns: real projection AIRCRAFT_MOOD (same contract as the Postman mock)",
-      "description": "The real implementation of the unicorns contract (docs/2-containers/Unicorns-Mock.md): a pure query on the projection AIRCRAFT_MOOD, updated by AircraftRegistered / AircraftStatusChanged. The mock collection (5-scenarios/unicorns) stubs the same JSON. Run after folder 3.",
+      "name": "6 - Status change converges on every replica (read model REPLICATED_AIRCRAFT)",
+      "description": "A status change on the owner replica reaches the read model of every replica through AircraftStatusChanged. Run after folder 3 (it uses the aircraft of replica 2 set UNDER_MAINTENANCE there).",
       "item": [
         {
-          "name": "6.1 Moods on replica 1 -> 200 (read model)",
+          "name": "6.1 Aircraft of replica 2 on replica 1 -> 200, UNDER_MAINTENANCE (read model)",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base1}}/api/v2/unicorns",
+            "url": "{{base1}}/api/aircrafts/{{p2pReg}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2480,15 +2480,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('JSON content type', () => pm.response.to.have.header('Content-Type'));",
-                  "const body = pm.response.json();",
-                  "pm.test('Non-empty array', () => pm.expect(body).to.be.an('array').and.not.empty);",
-                  "const rule = s => ({AVAILABLE: 'HAPPY', IN_FLIGHT: 'BUSY', UNDER_MAINTENANCE: 'GROUNDED_AND_GRUMPY'}[s] || 'NEUTRAL');",
-                  "pm.test('Every item has registration and mood', () => body.forEach(a => { pm.expect(a.registration).to.be.a('string'); pm.expect(a.mood).to.be.a('string'); }));",
-                  "pm.test('Mood follows the rule of the contract', () => body.forEach(a => pm.expect(a.mood).to.eql(rule(a.operationalStatus))));",
-                  "pm.test('Served by the read model with a valid timestamp', () => body.forEach(a => { pm.expect(a.source).to.eql('read-model'); pm.expect(new Date(a.timestamp).toString()).to.not.eql('Invalid Date'); }));",
-                  "const mine = body.find(a => a.registration === pm.environment.get('p2pReg'));",
-                  "pm.test('Aircraft of replica 2 set UNDER_MAINTENANCE in folder 3 is GROUNDED_AND_GRUMPY', () => pm.expect(mine.mood).to.eql('GROUNDED_AND_GRUMPY'));"
+                  "pm.test('Aircraft of replica 2 set UNDER_MAINTENANCE in folder 3', () => pm.expect(pm.response.json().status).to.eql('UNDER_MAINTENANCE'));"
                 ]
               }
             }
@@ -2538,11 +2530,11 @@
           ]
         },
         {
-          "name": "6.3 Poll replica 3 until the mood is HAPPY (eventual consistency of the projection)",
+          "name": "6.3 Poll replica 3 until the aircraft is AVAILABLE (eventual consistency of the read model)",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base3}}/api/v2/unicorns",
+            "url": "{{base3}}/api/aircrafts/{{p2pReg}}",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2564,7 +2556,7 @@
                   "const pollKey = \"poll:\" + pm.info.requestName;",
                   "const attempt = Number(pm.variables.get(pollKey) || 0);",
                   "let converged = false;",
-                  "try { converged = (pm.response.code === 200 && pm.response.json().find(a => a.registration === pm.environment.get('p2pReg')).mood === 'HAPPY'); } catch (e) { converged = false; }",
+                  "try { converged = (pm.response.code === 200 && pm.response.json().status === 'AVAILABLE'); } catch (e) { converged = false; }",
                   "const next = n => (pm.execution && pm.execution.setNextRequest) ? pm.execution.setNextRequest(n) : postman.setNextRequest(n);",
                   "if (!converged && attempt < 20) {",
                   "    pm.variables.set(pollKey, attempt + 1);",
@@ -2574,7 +2566,6 @@
                   "    pm.variables.unset(pollKey);",
                   "    pm.test(\"converged after \" + attempt + \" retr\" + (attempt === 1 ? \"y\" : \"ies\"), () => pm.expect(converged).to.be.true);",
                   "    pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "    pm.test('source = read-model', () => pm.response.json().forEach(a => pm.expect(a.source).to.eql('read-model')));",
                   "}"
                 ]
               }
@@ -2586,7 +2577,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base1}}/api/v2/unicorns",
+            "url": "{{base1}}/api/aircrafts",
             "auth": {
               "type": "noauth"
             }
@@ -3137,37 +3128,7 @@
           ]
         },
         {
-          "name": "8.3 Replica 3 down: moods still answered (query side independent of the owners)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base1}}/api/v2/unicorns",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{tokenAtcc}}",
-                  "type": "string"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Includes CS-TUE', () => pm.expect(pm.response.json().map(a => a.registration)).to.include('CS-TUE'));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "8.4 Replica 3 down: write of CS-TUE (owned by replica 3) -> 503",
+          "name": "8.3 Replica 3 down: write of CS-TUE (owned by replica 3) -> 503",
           "request": {
             "method": "PATCH",
             "header": [
@@ -3210,7 +3171,7 @@
           ]
         },
         {
-          "name": "8.5 Replica 3 down: write of an aircraft owned by replica 1 still works -> 200",
+          "name": "8.4 Replica 3 down: write of an aircraft owned by replica 1 still works -> 200",
           "request": {
             "method": "PATCH",
             "header": [

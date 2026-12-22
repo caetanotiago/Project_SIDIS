@@ -1,6 +1,6 @@
 @startuml AircraftManagement-SD-ReadModelQuery
 autonumber
-title Query answered from the local read model, with the owner replica down (US103 / B1a; the same for US104, US205, /api/v2/unicorns)
+title Query answered from the local read model, with the owner replica down (US103 / B1a; the same for US104, US205)
 actor "ATCC / Flight Routes / Maintenance" as C
 participant "aircraftmanagement-1\n: AircraftController" as Ctrl
 participant ": SearchAircraftsService" as Q <<query>>

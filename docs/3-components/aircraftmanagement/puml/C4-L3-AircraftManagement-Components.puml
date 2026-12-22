@@ -14,15 +14,15 @@ ContainerDb(db, "aircraftManagementdb-N", "H2 file", "Database of THIS replica: 
 
 Container_Boundary(am, "Aircraft Management Service (one replica)") {
     Component(sec, "Security & Observability filters", "common: Servlet filters", "Correlation id, audit log, X-Service-Key check, JWT authentication, role rules (AircraftManagementAuthorizationRules)")
-    Component(ctrl, "Controllers", "Spring REST", "AircraftController, AircraftModelController, *StatisticsController, AircraftAvailabilityController, UnicornsController — unchanged REST API + /api/v2/unicorns")
+    Component(ctrl, "Controllers", "Spring REST", "AircraftController, AircraftModelController, *StatisticsController, AircraftAvailabilityController — unchanged REST API")
 
     Component(cmd, "Command side", "package command", "CreateAircraftModelService, UpdateAircraftModelService, CreateAircraftService, UpdateAircraftStatusService: validate, write the owner's write model, emit the event")
     Component(emitter, "Event emitter + relay", "AircraftManagementEventEmitter, IntegrationEventRelay, ReadModelSynchronizer", "Build ONE event, apply it to the local read model in the write transaction, publish it after the commit")
     Component(writeRepo, "Write model", "Spring Data JPA", "AircraftRepository, AircraftModelRepository: rows OWNED by this replica")
 
-    Component(qry, "Query side", "package query", "Search*, AircraftAvailability, CalculateOperationalHours, TopUtilizedModels, FindCompatibleRoutes, AircraftMoodQuery: read local read models only")
+    Component(qry, "Query side", "package query", "Search*, AircraftAvailability, CalculateOperationalHours, TopUtilizedModels, FindCompatibleRoutes: read local read models only")
     Component(proj, "Projections", "AircraftManagementEventRouter, AircraftProjection, AircraftModelProjection", "Idempotent (eventId), stale versions ignored")
-    Component(readRepo, "Read models", "Spring Data JPA", "REPLICATED_AIRCRAFT, REPLICATED_AIRCRAFT_MODEL, AIRCRAFT_MOOD: data of ALL replicas")
+    Component(readRepo, "Read models", "Spring Data JPA", "REPLICATED_AIRCRAFT, REPLICATED_AIRCRAFT_MODEL: data of ALL replicas")
     Component(listener, "Event listener", "AircraftManagementEventsListener (@RabbitListener)", "Own queue; ack after commit; retry then DLQ")
 
     Component(ext, "Flight Routes read models", "query.external: FlightRoutesEventsListener, FlightRoutesEventsProjection", "KNOWN_ROUTE, KNOWN_SCHEDULED_FLIGHT from route.* / scheduled-flight.* (replace B4b and B6)")

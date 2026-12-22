@@ -33,7 +33,7 @@ Cmd2 -> Emitter : aircraftStatusChanged(aircraft)
 activate Emitter
 Emitter -> Emitter : IntegrationEvent.create("AircraftStatusChanged",\nsourceInstance = aircraftmanagement-2, payload = full state + version)
 Emitter -> Proj2 : apply(event)
-Proj2 -> Proj2 : upsert REPLICATED_AIRCRAFT + AIRCRAFT_MOOD\n(GROUNDED_AND_GRUMPY) + PROCESSED_EVENT
+Proj2 -> Proj2 : upsert REPLICATED_AIRCRAFT\n(UNDER_MAINTENANCE) + PROCESSED_EVENT
 Emitter -> Emitter : publishEvent(OutgoingIntegrationEvent("aircraft.status-changed", event))
 deactivate Emitter
 == commit ==
@@ -46,7 +46,7 @@ deactivate Cmd1
 Relay -> MQ : publish(event, "aircraft.status-changed")\npersistent, publisher confirm (AFTER_COMMIT)
 MQ -> Proj13 : queues aircraftmanagement-1/-3.aircraftmanagement
 activate Proj13
-Proj13 -> Proj13 : eventId new? version newer?\n→ upsert REPLICATED_AIRCRAFT + AIRCRAFT_MOOD
+Proj13 -> Proj13 : eventId new? version newer?\n→ upsert REPLICATED_AIRCRAFT
 Proj13 --> MQ : ack (after commit)
 deactivate Proj13
 MQ -> FR : queue flightroutes-N.aircraftmanagement

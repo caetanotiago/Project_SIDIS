@@ -28,7 +28,7 @@ Cmd --> Ctrl : Aircraft
 deactivate Cmd
 Ctrl --> ATCC : 201 AircraftDTO
 deactivate Ctrl
-E -> MQ : AircraftRegistered (after commit) → other replicas, Flight Routes, unicorns
+E -> MQ : AircraftRegistered (after commit) → other replicas, Flight Routes, Maintenance
 note over Cmd, RM
   No peer call. Inside the consistency window (an aircraft registered on another replica
   whose event has not arrived yet) a duplicate can slip through — the accepted price of AP.
