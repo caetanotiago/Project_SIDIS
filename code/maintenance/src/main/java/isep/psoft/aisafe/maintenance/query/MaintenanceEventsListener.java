@@ -1,5 +1,6 @@
 package isep.psoft.aisafe.maintenance.query;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import isep.psoft.aisafe.maintenance.command.ReadModelSynchronizer;
 import isep.psoft.aisafe.maintenance.events.MaintenanceEvents;
 import isep.psoft.aisafe.maintenance.events.MaintenanceSyncRequest;
@@ -12,6 +13,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
+import java.time.Instant;
+
 @Component
 @ConditionalOnProperty(prefix = "aisafe.messaging", name = "enabled", havingValue = "true")
 @RequiredArgsConstructor
@@ -21,6 +25,7 @@ public class MaintenanceEventsListener {
 
     private final MaintenanceEventRouter router;
     private final ReadModelSynchronizer synchronizer;
+    private final MeterRegistry meters;
 
     @RabbitListener(id = "maintenance-events", queues = "#{maintenanceEventsSubscription.queueName}",
             autoStartup = "false")
@@ -32,5 +37,9 @@ public class MaintenanceEventsListener {
             return;
         }
         router.apply(event);
+        if (event.timestamp() != null) {
+            meters.timer("aisafe.projection.lag", "source", event.sourceService(), "type", event.eventType())
+                    .record(Duration.between(event.timestamp(), Instant.now()).abs());
+        }
     }
 }
