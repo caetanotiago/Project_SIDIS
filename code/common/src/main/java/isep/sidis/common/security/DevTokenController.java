@@ -12,7 +12,8 @@ import java.util.Set;
 @RestController
 public class DevTokenController {
     public static final Set<String> ROLES = Set.of(
-            "ADMIN", "BACKOFFICE_OPERATOR", "ATCC", "MAINTENANCE_TECHNICIAN", "MAINTENANCE_SUPERVISOR");
+            "ADMIN", "BACKOFFICE_OPERATOR", "ATCC", "MAINTENANCE_TECHNICIAN", "MAINTENANCE_SUPERVISOR",
+            "FLIGHT_PLANNER", "MAINTENANCE_ENGINEER", "AUDITOR");
 
     private final JwtTokenProvider tokenProvider;
 
