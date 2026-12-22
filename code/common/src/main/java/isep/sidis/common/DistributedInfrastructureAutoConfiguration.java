@@ -35,7 +35,7 @@ public class DistributedInfrastructureAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public CircuitBreakerRegistry circuitBreakerRegistry(AisafeProperties props) {
+    public CircuitBreakerRegistry aisafeCircuitBreakerRegistry(AisafeProperties props) {
         return new CircuitBreakerRegistry(props.getCircuitBreaker().getFailureThreshold(),
                 props.getCircuitBreaker().getOpenDuration(), Clock.systemUTC());
     }

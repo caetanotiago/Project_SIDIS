@@ -1,9 +1,19 @@
 package isep.psoft.aisafe.maintenance.clients;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.github.resilience4j.bulkhead.Bulkhead;
+import io.github.resilience4j.bulkhead.BulkheadFullException;
+import io.github.resilience4j.bulkhead.BulkheadRegistry;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.retry.Retry;
+import io.github.resilience4j.retry.RetryRegistry;
 import isep.sidis.common.http.AisafeHeaders;
+import isep.sidis.common.remote.RemoteServiceUnavailableException;
 import isep.sidis.common.remote.ReplicatedServiceClient;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
@@ -27,10 +37,26 @@ public class AircraftClient {
     private static final ParameterizedTypeReference<RemotePage<OperationalHours>> HOURS_PAGE =
             new ParameterizedTypeReference<>() { };
 
-    private final ReplicatedServiceClient aircraftService;
+    public static final String RESILIENCE_NAME = "aircraftManagement";
 
-    public AircraftClient(@Qualifier("aircraftService") ReplicatedServiceClient aircraftService) {
+    private final ReplicatedServiceClient aircraftService;
+    private final CircuitBreaker circuitBreaker;
+    private final Retry retry;
+    private final Bulkhead bulkhead;
+
+    @Autowired
+    public AircraftClient(@Qualifier("aircraftService") ReplicatedServiceClient aircraftService,
+                          CircuitBreakerRegistry circuitBreakers, RetryRegistry retries, BulkheadRegistry bulkheads) {
+        this(aircraftService, circuitBreakers.circuitBreaker(RESILIENCE_NAME), retries.retry(RESILIENCE_NAME),
+                bulkheads.bulkhead(RESILIENCE_NAME));
+    }
+
+    AircraftClient(ReplicatedServiceClient aircraftService, CircuitBreaker circuitBreaker, Retry retry,
+                   Bulkhead bulkhead) {
         this.aircraftService = aircraftService;
+        this.circuitBreaker = circuitBreaker;
+        this.retry = retry;
+        this.bulkhead = bulkhead;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -128,7 +154,18 @@ public class AircraftClient {
                 "Not found: " + path);
     }
 
-    private static <T> T translate(Supplier<T> call, String notFoundMessage) {
+    private <T> T translate(Supplier<T> call, String notFoundMessage) {
+        Supplier<T> guarded = Bulkhead.decorateSupplier(bulkhead, () -> translated(call, notFoundMessage));
+        guarded = CircuitBreaker.decorateSupplier(circuitBreaker, guarded);
+        guarded = Retry.decorateSupplier(retry, guarded);
+        try {
+            return guarded.get();
+        } catch (CallNotPermittedException | BulkheadFullException e) {
+            throw new RemoteServiceUnavailableException("Aircraft Management", e);
+        }
+    }
+
+    private static <T> T translated(Supplier<T> call, String notFoundMessage) {
         try {
             return call.get();
         } catch (HttpClientErrorException.NotFound e) {
