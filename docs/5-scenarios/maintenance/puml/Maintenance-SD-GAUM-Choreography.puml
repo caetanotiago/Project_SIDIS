@@ -1,0 +1,47 @@
+@startuml Maintenance-SD-GAUM-Choreography
+title GAUM — Ground Aircraft for Unscheduled Maintenance (choreography, design only)
+skinparam sequenceMessageAlign center
+autonumber
+
+actor "Maintenance\nengineer" as U
+participant "Maintenance" as M
+queue "Broker\n(domain events)" as B
+participant "Aircraft Management\n(event-sourced aircraft)" as AM
+participant "Flight Operations" as FO
+participant "Airports & Routes" as AR
+
+U -> M : POST unscheduled maintenance record (JWT)
+M -> M : local tx: save record + outbox
+M -> B : UnscheduledMaintenanceRecorded {recordId, aircraft, recordedBy}
+B -> AM : UnscheduledMaintenanceRecorded
+AM -> AM : local tx: append AircraftGrounded (expected version)
+AM -> B : AircraftGrounded {aircraft, causeRecordId, principal}
+B -> FO : AircraftGrounded
+B -> M : AircraftGrounded (local copy KNOWN_AIRCRAFT)
+FO -> FO : local tx: cancel every future operation of the aircraft\n(SCHEDULED or PENDING; a running SFO saga is compensated)
+loop one per cancelled operation
+  FO -> B : FlightOperationCancelled {flightOperationId, aircraft, slot, reason = AIRCRAFT_GROUNDED}
+  B -> AR : FlightOperationCancelled
+  AR -> AR : local tx: release departure slot
+  AR -> B : DepartureSlotReleased
+  B -> AM : FlightOperationCancelled
+  AM -> AM : local tx: append ReservationReleased
+  AM -> B : ReservationReleased
+end
+
+== later: the record is completed ==
+U -> M : PATCH …/complete
+M -> B : MaintenanceRecordCompleted
+B -> AM : MaintenanceRecordCompleted
+AM -> AM : append AircraftReturnedToService (AVAILABLE)
+
+== compensation: grounding rejected (unknown or inactive aircraft) ==
+AM -> B : AircraftGroundingRejected {recordId, reason}
+B -> M : AircraftGroundingRejected
+M -> M : local tx: record CANCELLED, technician informed
+
+note over B
+  Every consumer is idempotent (event id) and the events of one aircraft are ordered
+  (aircraft id as routing key). Cancelled operations are not restored (no reassignment).
+end note
+@enduml

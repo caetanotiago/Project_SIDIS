@@ -711,7 +711,7 @@ There is **no `RouteDeleted`**: routes are never deleted. Deactivating a route i
 
 | Producer → exchange | `eventType` | Routing key | When | Payload (all fields required unless marked) | Consumers (status) |
 |---|---|---|---|---|---|
-| Aircraft Management → `aisafe.aircraftmanagement.events` | `AircraftRegistered` | `aircraft.registered` | US101/US102 aircraft registered | `registrationNumber`, `modelName`, `seatingCapacity`, `status` (`AVAILABLE`, `IN_FLIGHT`, `UNDER_MAINTENANCE`, `INACTIVE`), `version` | Aircraft Management replicas: `REPLICATED_AIRCRAFT` + `AIRCRAFT_MOOD` (unicorns, [Unicorns-Mock.md](Unicorns-Mock.md)) (**implemented**). Flight Routes: `KNOWN_AIRCRAFT`, replaces B1a (**consumer ready, off**). Maintenance: `KNOWN_AIRCRAFT`, replaces B3a and the fleet of B3d (**implemented**; reads `manufacturingDate`). Extra payload field: `manufacturingDate` |
+| Aircraft Management → `aisafe.aircraftmanagement.events` | `AircraftRegistered` | `aircraft.registered` | US101/US102 aircraft registered | `registrationNumber`, `modelName`, `seatingCapacity`, `status` (`AVAILABLE`, `IN_FLIGHT`, `UNDER_MAINTENANCE`, `INACTIVE`), `version` | Aircraft Management replicas: `REPLICATED_AIRCRAFT` (**implemented**). Flight Routes: `KNOWN_AIRCRAFT`, replaces B1a (**consumer ready, off**). Maintenance: `KNOWN_AIRCRAFT`, replaces B3a and the fleet of B3d (**implemented**; reads `manufacturingDate`). Extra payload field: `manufacturingDate` |
 | | `AircraftStatusChanged` | `aircraft.status-changed` | US105 status changed, including the change requested by Maintenance (B3b) | same fields; `modelName` and `seatingCapacity` may be omitted (null keeps the stored value) | same |
 | | `AircraftModelCreated` | `aircraft-model.created` | US101 aircraft model registered | `modelName`, `maximumRange` (km), `version`; extra: `manufacturer`, `seatingCapacity`, `fuelCapacity`, `cruisingSpeed` | Aircraft Management replicas: `REPLICATED_AIRCRAFT_MODEL` (**implemented**). Flight Routes: `KNOWN_AIRCRAFT_MODEL`, replaces B1b (**consumer ready, off**). Maintenance: `KNOWN_AIRCRAFT_MODEL`, replaces B3c (**implemented**) |
 | | `AircraftModelUpdated` (**added in Assignment 2**) | `aircraft-model.updated` | US201 specifications updated (e.g. `maximumRange`) | same as `AircraftModelCreated` | Aircraft Management replicas (**implemented**). Flight Routes: `KNOWN_AIRCRAFT_MODEL` (**consumer updated**, it was bound to `aircraft-model.*` already) |
@@ -915,3 +915,18 @@ A consumer that decides on its local copy decides on data that may be **millisec
 - Counts and statistics (B4b, B5) are informative: a slightly stale value is acceptable.
 - Maintenance US115 on its copy of an aircraft (`KNOWN_AIRCRAFT`): the copy gives the model (template applicability), but the status change is the B3b **command**, validated by Aircraft Management (the owner): an aircraft that went `IN_FLIGHT` a few ms earlier is refused with `409` and nothing is saved.
 - Maintenance US222 (fleet and flight hours from its copies) is informative, like the statistics above. Flights scheduled before Maintenance's queue `<instanceId>.flightroutes` existed are not in its copy (Flight Routes has no replay); while no flight event was received at all, Maintenance asks Aircraft Management for the hours.
+
+## 10. Assignment 3 — saga messages (Maintenance)
+
+Step **T3a** of the SFO saga ("no maintenance due within the window", the Maintenance half of T3 of Aircraft & Maintenance). Commands and replies go through RabbitMQ; the contract is published as JSON Schema + AsyncAPI in [5-scenarios/maintenance/contracts](../5-scenarios/maintenance/contracts/maintenance-saga-asyncapi.yaml). Design and decisions: [Maintenance-Assignment3](../3-components/maintenance/Maintenance-Assignment3.md).
+
+| | Contract |
+|---|---|
+| Exchange / routing key | `aisafe.saga.commands` (direct, durable) / `maintenance.verify-maintenance-window` |
+| Queue | `maintenance.saga-commands` (durable, `x-single-active-consumer`, DLX `aisafe.dlx` → `maintenance.saga-commands.dlq`), declared by Maintenance |
+| Command | `VerifyMaintenanceWindow`: `commandId` (idempotency key), `sagaId`, `aircraftRegistration`, `windowStart`, `windowEnd` (ISO-8601 instants, UTC) required; `commandType`, `schemaVersion`, `sagaType`, `step`, `issuedAt`, `replyTo` optional |
+| AMQP properties of the command | `reply_to` (queue of the orchestrator), `correlation_id`; headers `x-saga-id`, `traceparent` (W3C), `X-Correlation-Id` |
+| Reply | to the default exchange with routing key = `reply_to` (fallback `flightoperations.saga-replies`), same `correlation_id`, headers `x-saga-id`, `x-saga-step`, `traceparent`, `X-Correlation-Id` |
+| Reply body | `MaintenanceWindowVerified` (`outcome = SUCCESS`) / `MaintenanceWindowRejected` (`outcome = FAILURE`, `reason` ∈ `ONGOING_MAINTENANCE`, `MAINTENANCE_DUE`, `UNKNOWN_AIRCRAFT`, `INVALID_COMMAND`, `findings[] {type, reference, description}`), `commandId`, `sagaId`, `step`, `respondedBy`, `respondedAt`, `schemaVersion = 1` |
+| Guarantees | at-least-once; the same `commandId` is processed once and always gets the same reply; replies are persistent and confirmed; the orchestrator keeps the first reply per `(sagaId, step)` |
+| Query equivalent | `GET /api/v3/maintenance-windows/{registration}?from=&to=` (HTTP, for planners; the saga uses the broker) |

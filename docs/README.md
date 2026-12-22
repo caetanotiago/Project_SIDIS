@@ -5,7 +5,7 @@ The architecture is documented with the **C4 model** (Simon Brown) plus a fifth 
 | Level | Question it answers | Audience | Document |
 |---|---|---|---|
 | **L1 — Context** | How does AISafe fit into the world? Who uses it? | everyone (business, managers, team) | [1-context/Context.md](1-context/Context.md) |
-| **L2 — Containers** | Which separately deployable units make up AISafe, and how do they communicate? Replication, consistency, fault tolerance, security, deployment. | engineers, project manager | [2-containers/Containers.md](2-containers/Containers.md) · [Ports.md](2-containers/Ports.md) · [Integration-Contracts.md](2-containers/Integration-Contracts.md) (REST contracts; section 9: RabbitMQ event contracts and how to publish/consume) · [Unicorns-Mock.md](2-containers/Unicorns-Mock.md) (`/api/v2/unicorns` mock and CQRS) |
+| **L2 — Containers** | Which separately deployable units make up AISafe, and how do they communicate? Replication, consistency, fault tolerance, security, deployment. | engineers, project manager | [2-containers/Containers.md](2-containers/Containers.md) · [Ports.md](2-containers/Ports.md) · [Integration-Contracts.md](2-containers/Integration-Contracts.md) (REST contracts; section 9: RabbitMQ event contracts and how to publish/consume) |
 | **L3 — Components** | What are the main building blocks inside each container? | developers of that service | [3-components/](3-components/) |
 | **L4 — Code** | Which classes implement the components (domain model, class diagrams, patterns)? | developers | [4-code/](4-code/) |
 | **+1 — Scenarios** | How do the elements work together in each use case (user stories, sequence diagrams, tests)? | everyone; validates L1–L4 | [5-scenarios/](5-scenarios/) |
@@ -15,7 +15,7 @@ The architecture is documented with the **C4 model** (Simon Brown) plus a fifth 
 | Container | Owner | Status | L3 Components | L4 Code | +1 Scenarios |
 |---|---|---|---|---|---|
 | **Aircraft Management (WP#1)** | Tiago Moreira | complete (Assignment 2: CQRS + events) | [Components](3-components/aircraftmanagement/AircraftManagement-Components.md) | [Code](4-code/aircraftmanagement/AircraftManagement-Code.md) | [Scenarios](5-scenarios/aircraftmanagement/AircraftManagement-Scenarios.md) |
-| **Maintenance (WP#4)** | Diogo Fernandes | complete (Assignment 2: CQRS + events) | [Components](3-components/maintenance/Maintenance-Components.md) | [Code](4-code/maintenance/Maintenance-Code.md) | [Scenarios](5-scenarios/maintenance/Maintenance-Scenarios.md) |
+| **Maintenance (WP#4)** | Diogo Fernandes | Assignment 2 complete; Assignment 3: [SFO T3a, GAUM design, Kubernetes, ADRs](3-components/maintenance/Maintenance-Assignment3.md) | [Components](3-components/maintenance/Maintenance-Components.md) | [Code](4-code/maintenance/Maintenance-Code.md) | [Scenarios](5-scenarios/maintenance/Maintenance-Scenarios.md) |
 | **Airports (WP#2)** | Afonso Ribeiro | complete | [Components](3-components/airports/Airports-Components.md) | [Code](4-code/airports/Airports-Code.md) | [Scenarios](5-scenarios/airports/Airports-Scenarios.md) |
 | **Flight Routes (WP#3)** | Tiago Caetano | complete | [Components](3-components/flightroutes/FlightRoutes-Components.md) | [Code](4-code/flightroutes/FlightRoutes-Code.md) | [Scenarios](5-scenarios/flightroutes/FlightRoutes-Scenarios.md) |
 | *common library* (shared) | Tiago Caetano | — | [Components](3-components/common/Common-Components.md) | [Code](4-code/common/Common-Code.md) | (exercised by every scenario) |
@@ -60,7 +60,7 @@ docker compose -f infra/docker-compose.rabbitmq.yml --env-file infra/.env up -d 
 - **Databases:** one per replica. Flight Routes and Aircraft Management use H2 **files** in `code/data/` (git-ignored; delete the folder, and purge the queues, to start again from the demo data); the other services use in-memory H2.
 - **Profiles:** `demo` loads demonstration data (different in each replica) in Aircraft Management, Airports, Flight Routes and Maintenance. Flight Routes, Aircraft Management and Maintenance insert it only once and publish it as events (Aircraft Management and Maintenance also re-announce the state each replica owns at every start). `tls` switches every replica and every inter-service call to HTTPS. Before the first `tls` run, create the development certificate with `./scripts/generate-dev-certs.sh` (or `.\scripts\generate-dev-certs.ps1`) and rebuild; it is not stored in git.
 - **Tokens:** `POST /auth/dev-token` on any replica with `{"username": "atcc1", "roles": ["ATCC"]}` returns a JWT for Postman or Swagger (`/swagger-ui.html`).
-- **Postman:** one collection and environment per service in `5-scenarios/<container>/postman/` (`AircraftManagement`, `Airports`, `FlightRoutes`, `Maintenance`), plus the **`/api/v2/unicorns` mock** in `5-scenarios/unicorns/postman/` ([Unicorns-Mock.md](2-containers/Unicorns-Mock.md): how to create the Postman mock server). Run them in the Postman app (Collection Runner) or with `npx newman run <collection>.json -e <environment>.json`; each collection's description lists the services and profiles it needs. FlightRoutes folder 9 measures eventual consistency across the replicas; folders 6 and 10 need replicas stopped by hand first.
+- **Postman:** one collection and environment per service in `5-scenarios/<container>/postman/` (`AircraftManagement`, `Airports`, `FlightRoutes`, `Maintenance`). Run them in the Postman app (Collection Runner) or with `npx newman run <collection>.json -e <environment>.json`; each collection's description lists the services and profiles it needs. FlightRoutes folder 9 measures eventual consistency across the replicas; folders 6 and 10 need replicas stopped by hand first.
 - **Full document:** `Documentation.md` contains all of this documentation in one file (for PDF export). Regenerate it after any change with `powershell -ExecutionPolicy Bypass -File docs\tools\build-full-doc.ps1` or `bash docs/tools/build-full-doc.sh` (from the repository root).
 
 **Troubleshooting (messaging).**
@@ -82,11 +82,10 @@ docs/
 ├── README.md                     this index
 ├── Documentation.md              generated: all the documentation in one file (docs/tools/)
 ├── 1-context/                    L1 — Context.md + puml/ + svg/
-├── 2-containers/                 L2 — Containers.md, Ports.md, Integration-Contracts.md, Unicorns-Mock.md + puml/ + svg/
+├── 2-containers/                 L2 — Containers.md, Ports.md, Integration-Contracts.md + puml/ + svg/
 ├── 3-components/<container>/     L3 — <Container>-Components.md + puml/ + svg/
 ├── 4-code/<container>/           L4 — <Container>-Code.md + puml/ + svg/
 ├── 5-scenarios/<container>/      +1 — <Container>-Scenarios.md + puml/ + svg/ + postman/
-├── 5-scenarios/unicorns/postman/ the /api/v2/unicorns mock collection + environment
 ├── tools/                        build-full-doc.ps1 / .sh (generate Documentation.md)
 └── _template/                    templates for L3, L4 and +1
 ```

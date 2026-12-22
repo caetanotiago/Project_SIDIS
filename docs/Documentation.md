@@ -22,7 +22,6 @@
   - [C4 Level 2 — Containers](#sec-c4-level-2-containers)
     - [Port Allocation (C4 Level 2 — deployment configuration)](#sec-port-allocation-c4-level-2-deployment-configuration)
     - [Integration Contracts (L2)](#sec-integration-contracts-l2)
-    - [The `/api/v2/unicorns` mock (L2)](#sec-the-api-v2-unicorns-mock-l2)
 - [Part II — Shared infrastructure (`common`)](#sec-part-ii-shared-infrastructure-common)
   - [C4 Level 3 — Components](#sec-c4-level-3-components)
     - [C4 Level 3 — common library: Components](#sec-c4-level-3-common-library-components)
@@ -42,15 +41,22 @@
     - [C4 Level 4 — Flight Routes Service: Code](#sec-c4-level-4-flight-routes-service-code)
     - [C4+1 — Flight Routes Service: Scenarios](#sec-c4-1-flight-routes-service-scenarios)
   - [Maintenance (WP4)](#sec-maintenance-wp4)
+    - [Maintenance Service — Assignment 3 (production readiness)](#sec-maintenance-service-assignment-3-production-readiness)
     - [C4 Level 3 — Maintenance Service: Components](#sec-c4-level-3-maintenance-service-components)
+    - [ADR-M01 — "Aircraft & Maintenance" realised by two services](#sec-adr-m01-aircraft-maintenance-realised-by-two-services)
+    - [ADR-M02 — Step T3a: read-only maintenance check before the reservation](#sec-adr-m02-step-t3a-read-only-maintenance-check-before-the-rese)
+    - [ADR-M03 — One shared command queue with a single active consumer, plus an idempotency log](#sec-adr-m03-one-shared-command-queue-with-a-single-active-consum)
+    - [ADR-M04 — The saga participant uses only local copies (no synchronous calls)](#sec-adr-m04-the-saga-participant-uses-only-local-copies-no-synch)
+    - [ADR-M05 — Kubernetes StatefulSet for Maintenance (database per replica kept)](#sec-adr-m05-kubernetes-statefulset-for-maintenance-database-per)
+    - [ADR-M06 — Requirements identified as invalid or unsafe (not implemented)](#sec-adr-m06-requirements-identified-as-invalid-or-unsafe-not-imp)
+    - [ADR-M07 — GAUM designed as a choreography started by Maintenance](#sec-adr-m07-gaum-designed-as-a-choreography-started-by-maintenan)
     - [C4 Level 4 — Maintenance Service: Code](#sec-c4-level-4-maintenance-service-code)
     - [C4+1 — Maintenance Service: Scenarios](#sec-c4-1-maintenance-service-scenarios)
 - [Appendix A — Postman collections](#sec-appendix-a-postman-collections)
   - [AISafe - Aircraft Management (SIDIS)](#sec-aisafe-aircraft-management-sidis)
   - [AISafe - Airports (Assignment 2: CQRS + AMQP)](#sec-aisafe-airports-assignment-2-cqrs-amqp)
   - [AISafe - Flight Routes (distributed)](#sec-aisafe-flight-routes-distributed)
-  - [AISafe - Maintenance Service (WP#4, Assignment 2: CQRS + AMQP)](#sec-aisafe-maintenance-service-wp-4-assignment-2-cqrs-amqp)
-  - [AISafe - Unicorns Mock](#sec-aisafe-unicorns-mock)
+  - [AISafe - Maintenance Service (WP#4, Assignments 2 and 3)](#sec-aisafe-maintenance-service-wp-4-assignments-2-and-3)
 - [Appendix B — Source files](#sec-appendix-b-source-files)
 
 <div style="page-break-before: always;"></div>
@@ -77,7 +83,7 @@ The architecture is documented with the **C4 model** (Simon Brown) plus a fifth 
 | Level | Question it answers | Audience | Document |
 |---|---|---|---|
 | **L1 — Context** | How does AISafe fit into the world? Who uses it? | everyone (business, managers, team) | [1-context/Context.md](#src-1-context-context) |
-| **L2 — Containers** | Which separately deployable units make up AISafe, and how do they communicate? Replication, consistency, fault tolerance, security, deployment. | engineers, project manager | [2-containers/Containers.md](#src-2-containers-containers) · [Ports.md](#src-2-containers-ports) · [Integration-Contracts.md](#src-2-containers-integration-contracts) (REST contracts; section 9: RabbitMQ event contracts and how to publish/consume) · [Unicorns-Mock.md](#src-2-containers-unicorns-mock) (`/api/v2/unicorns` mock and CQRS) |
+| **L2 — Containers** | Which separately deployable units make up AISafe, and how do they communicate? Replication, consistency, fault tolerance, security, deployment. | engineers, project manager | [2-containers/Containers.md](#src-2-containers-containers) · [Ports.md](#src-2-containers-ports) · [Integration-Contracts.md](#src-2-containers-integration-contracts) (REST contracts; section 9: RabbitMQ event contracts and how to publish/consume) |
 | **L3 — Components** | What are the main building blocks inside each container? | developers of that service | [3-components/](3-components/) |
 | **L4 — Code** | Which classes implement the components (domain model, class diagrams, patterns)? | developers | [4-code/](4-code/) |
 | **+1 — Scenarios** | How do the elements work together in each use case (user stories, sequence diagrams, tests)? | everyone; validates L1–L4 | [5-scenarios/](5-scenarios/) |
@@ -90,7 +96,7 @@ The architecture is documented with the **C4 model** (Simon Brown) plus a fifth 
 | Container | Owner | Status | L3 Components | L4 Code | +1 Scenarios |
 |---|---|---|---|---|---|
 | **Aircraft Management (WP#1)** | Tiago Moreira | complete (Assignment 2: CQRS + events) | [Components](#src-3-components-aircraftmanagement-aircraftmanagement-component) | [Code](#src-4-code-aircraftmanagement-aircraftmanagement-code) | [Scenarios](#src-5-scenarios-aircraftmanagement-aircraftmanagement-scenarios) |
-| **Maintenance (WP#4)** | Diogo Fernandes | complete (Assignment 2: CQRS + events) | [Components](#src-3-components-maintenance-maintenance-components) | [Code](#src-4-code-maintenance-maintenance-code) | [Scenarios](#src-5-scenarios-maintenance-maintenance-scenarios) |
+| **Maintenance (WP#4)** | Diogo Fernandes | Assignment 2 complete; Assignment 3: [SFO T3a, GAUM design, Kubernetes, ADRs](#src-3-components-maintenance-maintenance-assignment3) | [Components](#src-3-components-maintenance-maintenance-components) | [Code](#src-4-code-maintenance-maintenance-code) | [Scenarios](#src-5-scenarios-maintenance-maintenance-scenarios) |
 | **Airports (WP#2)** | Afonso Ribeiro | complete | [Components](#src-3-components-airports-airports-components) | [Code](#src-4-code-airports-airports-code) | [Scenarios](#src-5-scenarios-airports-airports-scenarios) |
 | **Flight Routes (WP#3)** | Tiago Caetano | complete | [Components](#src-3-components-flightroutes-flightroutes-components) | [Code](#src-4-code-flightroutes-flightroutes-code) | [Scenarios](#src-5-scenarios-flightroutes-flightroutes-scenarios) |
 | *common library* (shared) | Tiago Caetano | — | [Components](#src-3-components-common-common-components) | [Code](#src-4-code-common-common-code) | (exercised by every scenario) |
@@ -138,7 +144,7 @@ docker compose -f infra/docker-compose.rabbitmq.yml --env-file infra/.env up -d 
 - **Databases:** one per replica. Flight Routes and Aircraft Management use H2 **files** in `code/data/` (git-ignored; delete the folder, and purge the queues, to start again from the demo data); the other services use in-memory H2.
 - **Profiles:** `demo` loads demonstration data (different in each replica) in Aircraft Management, Airports, Flight Routes and Maintenance. Flight Routes, Aircraft Management and Maintenance insert it only once and publish it as events (Aircraft Management and Maintenance also re-announce the state each replica owns at every start). `tls` switches every replica and every inter-service call to HTTPS. Before the first `tls` run, create the development certificate with `./scripts/generate-dev-certs.sh` (or `.\scripts\generate-dev-certs.ps1`) and rebuild; it is not stored in git.
 - **Tokens:** `POST /auth/dev-token` on any replica with `{"username": "atcc1", "roles": ["ATCC"]}` returns a JWT for Postman or Swagger (`/swagger-ui.html`).
-- **Postman:** one collection and environment per service in `5-scenarios/<container>/postman/` (`AircraftManagement`, `Airports`, `FlightRoutes`, `Maintenance`), plus the **`/api/v2/unicorns` mock** in `5-scenarios/unicorns/postman/` ([Unicorns-Mock.md](#src-2-containers-unicorns-mock): how to create the Postman mock server). Run them in the Postman app (Collection Runner) or with `npx newman run <collection>.json -e <environment>.json`; each collection's description lists the services and profiles it needs. FlightRoutes folder 9 measures eventual consistency across the replicas; folders 6 and 10 need replicas stopped by hand first.
+- **Postman:** one collection and environment per service in `5-scenarios/<container>/postman/` (`AircraftManagement`, `Airports`, `FlightRoutes`, `Maintenance`). Run them in the Postman app (Collection Runner) or with `npx newman run <collection>.json -e <environment>.json`; each collection's description lists the services and profiles it needs. FlightRoutes folder 9 measures eventual consistency across the replicas; folders 6 and 10 need replicas stopped by hand first.
 - **Full document:** `Documentation.md` contains all of this documentation in one file (for PDF export). Regenerate it after any change with `powershell -ExecutionPolicy Bypass -File docs\tools\build-full-doc.ps1` or `bash docs/tools/build-full-doc.sh` (from the repository root).
 
 **Troubleshooting (messaging).**
@@ -163,11 +169,10 @@ docs/
 ├── README.md                     this index
 ├── Documentation.md              generated: all the documentation in one file (docs/tools/)
 ├── 1-context/                    L1 — Context.md + puml/ + svg/
-├── 2-containers/                 L2 — Containers.md, Ports.md, Integration-Contracts.md, Unicorns-Mock.md + puml/ + svg/
+├── 2-containers/                 L2 — Containers.md, Ports.md, Integration-Contracts.md + puml/ + svg/
 ├── 3-components/<container>/     L3 — <Container>-Components.md + puml/ + svg/
 ├── 4-code/<container>/           L4 — <Container>-Code.md + puml/ + svg/
 ├── 5-scenarios/<container>/      +1 — <Container>-Scenarios.md + puml/ + svg/ + postman/
-├── 5-scenarios/unicorns/postman/ the /api/v2/unicorns mock collection + environment
 ├── tools/                        build-full-doc.ps1 / .sh (generate Documentation.md)
 └── _template/                    templates for L3, L4 and +1
 ```
@@ -313,13 +318,13 @@ The `ADMIN` role exists in the token, but no endpoint requires it.
 | Publisher → exchange | Events | Consumers |
 |---|---|---|
 | Flight Routes → `aisafe.flightroutes.events` | `RouteCreated`, `RouteUpdated`, `ScheduledFlightCreated` | every Flight Routes replica (queue `<instanceId>.flightroutes`): read models `REPLICATED_ROUTE`, `REPLICATED_SCHEDULED_FLIGHT`. Airports (queue `<instanceId>.flightroutes`, `route.*` → `KNOWN_ROUTE`, replaces B5). Every Aircraft Management replica (queue `<instanceId>.flightroutes`, `route.*` + `scheduled-flight.*` → `KNOWN_ROUTE`, `KNOWN_SCHEDULED_FLIGHT`, replace B4b and B6). Every Maintenance replica (queue `<instanceId>.flightroutes`, `scheduled-flight.*` → `KNOWN_SCHEDULED_FLIGHT`, flight hours of US222) |
-| Aircraft Management → `aisafe.aircraftmanagement.events` | `AircraftRegistered`, `AircraftStatusChanged`, `AircraftModelCreated`, `AircraftModelUpdated` (+ internal `AircraftSyncRequested`) | every Aircraft Management replica (queue `<instanceId>.aircraftmanagement`): `REPLICATED_AIRCRAFT`, `REPLICATED_AIRCRAFT_MODEL`, `AIRCRAFT_MOOD`; Flight Routes (`KNOWN_AIRCRAFT*`, switch on with `AISAFE_EXTERNAL_EVENTS=true`); every Maintenance replica (queue `<instanceId>.aircraftmanagement`: `KNOWN_AIRCRAFT`, `KNOWN_AIRCRAFT_MODEL`, replace B3a, B3c and the fleet of B3d) |
+| Aircraft Management → `aisafe.aircraftmanagement.events` | `AircraftRegistered`, `AircraftStatusChanged`, `AircraftModelCreated`, `AircraftModelUpdated` (+ internal `AircraftSyncRequested`) | every Aircraft Management replica (queue `<instanceId>.aircraftmanagement`): `REPLICATED_AIRCRAFT`, `REPLICATED_AIRCRAFT_MODEL`; Flight Routes (`KNOWN_AIRCRAFT*`, switch on with `AISAFE_EXTERNAL_EVENTS=true`); every Maintenance replica (queue `<instanceId>.aircraftmanagement`: `KNOWN_AIRCRAFT`, `KNOWN_AIRCRAFT_MODEL`, replace B3a, B3c and the fleet of B3d) |
 | Airports → `aisafe.airports.events` | `AirportCreated`, `AirportUpdated`, `AirportStatusChanged` (+ internal `AirportSyncRequested`) | every Airports replica (queue `<instanceId>.airports`): read model `REPLICATED_AIRPORT`; Flight Routes (`KNOWN_AIRPORT`, switch on with `AISAFE_EXTERNAL_EVENTS=true`) |
 | Maintenance → `aisafe.maintenance.events` | `MaintenanceTemplateCreated`, `MaintenanceRecordCreated`, `MaintenanceRecordCategorized`, `MaintenanceRecordCompleted` (+ internal `MaintenanceSyncRequested`) | every Maintenance replica (queue `<instanceId>.maintenance`): read models `REPLICATED_MAINTENANCE_TEMPLATE`, `REPLICATED_MAINTENANCE_RECORD`. No other service needs them today |
 
 The B4b, B5 and B6 endpoints are **service-only** (section 3.7): a user calling them directly gets `401`, even with a valid JWT. Flight Routes also provides `GET /api/scheduled-flights/operational-hours` (B4a), but no other service calls it. Maintenance calls Aircraft Management over HTTP only for B3b (a command) and as a fallback; the aircraft status in Aircraft Management is the single source of truth for availability.
 
-Exact schemas, status codes, roles and replica behaviour: [Integration-Contracts.md](#src-2-containers-integration-contracts) (REST in sections 2–8; events in [section 9](#sec-9-assignment-2-event-contracts): envelope, exchanges and queues, event catalogue, how to publish and consume). Messaging reliability and limitations: sections 3.4–3.6 below. The `/api/v2/unicorns` mock (read-model contract, served by a Postman mock server): [Unicorns-Mock.md](#src-2-containers-unicorns-mock).
+Exact schemas, status codes, roles and replica behaviour: [Integration-Contracts.md](#src-2-containers-integration-contracts) (REST in sections 2–8; events in [section 9](#sec-9-assignment-2-event-contracts): envelope, exchanges and queues, event catalogue, how to publish and consume). Messaging reliability and limitations: sections 3.4–3.6 below.
 
 **Context mapping (DDD):** a caller is a *customer* of the called service (*supplier*); each caller translates the remote DTOs or event payloads into its own model in an **anti-corruption layer** (`clients` package, `events/external`). Aggregates of other services are referenced only **by identity** (IATA code, registration number). Event payloads are a **published language** owned by the producer. The `common` library is a technical *shared kernel* without domain classes.
 
@@ -358,7 +363,7 @@ Exact schemas, status codes, roles and replica behaviour: [Integration-Contracts
 
 **Airports (Assignment 2, CQRS).** Same design: the `command` package changes the owner's write model (`AIRPORT`) and publishes `AirportCreated` / `AirportUpdated` / `AirportStatusChanged` after the commit; every replica projects them into `REPLICATED_AIRPORT`, and the route events of Flight Routes into `KNOWN_ROUTE` (US210). All GETs read these local tables. A starting replica republishes its airports and asks the others to do the same (`AirportSyncRequested`), so a late or new replica fills its read model. Details: [Airports L3 §6](#sec-6-cqrs-flow-write-event-projection-on-every-replica).
 
-**Aircraft Management (Assignment 2, CQRS).** Same design as Flight Routes: `command` package (US101, US102, US105/B3b, US201 on the owner's write model) and `query` package (every GET, including B1, B3 and `/api/v2/unicorns`, on `REPLICATED_AIRCRAFT`, `REPLICATED_AIRCRAFT_MODEL`, `AIRCRAFT_MOOD`). It also consumes Flight Routes' events into `KNOWN_ROUTE` / `KNOWN_SCHEDULED_FLIGHT`, so US203, US204 and US206 no longer call Flight Routes. Like Airports, a starting replica republishes the aircraft and models it owns and asks the others to do the same (`AircraftSyncRequested`). Flow: [Aircraft Management L3 §6](#sec-6-cqrs-flow-write-event-projection-on-every-replica-and-on-f).
+**Aircraft Management (Assignment 2, CQRS).** Same design as Flight Routes: `command` package (US101, US102, US105/B3b, US201 on the owner's write model) and `query` package (every GET, including B1 and B3, on `REPLICATED_AIRCRAFT`, `REPLICATED_AIRCRAFT_MODEL`). It also consumes Flight Routes' events into `KNOWN_ROUTE` / `KNOWN_SCHEDULED_FLIGHT`, so US203, US204 and US206 no longer call Flight Routes. Like Airports, a starting replica republishes the aircraft and models it owns and asks the others to do the same (`AircraftSyncRequested`). Flow: [Aircraft Management L3 §6](#sec-6-cqrs-flow-write-event-projection-on-every-replica-and-on-f).
 
 **Maintenance (Assignment 2, CQRS).** Same design: the `command` package changes the owner's write model (`MAINTENANCE_TEMPLATE`, `MAINTENANCE_RECORD`), calls B3b when a record starts or ends, and publishes `MaintenanceTemplateCreated` / `MaintenanceRecordCreated` / `…Categorized` / `…Completed` after the commit; every replica projects them into `REPLICATED_MAINTENANCE_TEMPLATE` and `REPLICATED_MAINTENANCE_RECORD`. It also keeps `KNOWN_AIRCRAFT`, `KNOWN_AIRCRAFT_MODEL` (Aircraft Management events) and `KNOWN_SCHEDULED_FLIGHT` (Flight Routes events). All GETs — templates, records, US116–US221 and the US222 alerts — read these local tables; a starting replica republishes what it owns and asks the others to do the same (`MaintenanceSyncRequested`). Details: [Maintenance L3 §6](#sec-6-cqrs-flow-write-event-projection-on-every-replica-3).
 
@@ -1399,7 +1404,7 @@ There is **no `RouteDeleted`**: routes are never deleted. Deactivating a route i
 
 | Producer → exchange | `eventType` | Routing key | When | Payload (all fields required unless marked) | Consumers (status) |
 |---|---|---|---|---|---|
-| Aircraft Management → `aisafe.aircraftmanagement.events` | `AircraftRegistered` | `aircraft.registered` | US101/US102 aircraft registered | `registrationNumber`, `modelName`, `seatingCapacity`, `status` (`AVAILABLE`, `IN_FLIGHT`, `UNDER_MAINTENANCE`, `INACTIVE`), `version` | Aircraft Management replicas: `REPLICATED_AIRCRAFT` + `AIRCRAFT_MOOD` (unicorns, [Unicorns-Mock.md](#src-2-containers-unicorns-mock)) (**implemented**). Flight Routes: `KNOWN_AIRCRAFT`, replaces B1a (**consumer ready, off**). Maintenance: `KNOWN_AIRCRAFT`, replaces B3a and the fleet of B3d (**implemented**; reads `manufacturingDate`). Extra payload field: `manufacturingDate` |
+| Aircraft Management → `aisafe.aircraftmanagement.events` | `AircraftRegistered` | `aircraft.registered` | US101/US102 aircraft registered | `registrationNumber`, `modelName`, `seatingCapacity`, `status` (`AVAILABLE`, `IN_FLIGHT`, `UNDER_MAINTENANCE`, `INACTIVE`), `version` | Aircraft Management replicas: `REPLICATED_AIRCRAFT` (**implemented**). Flight Routes: `KNOWN_AIRCRAFT`, replaces B1a (**consumer ready, off**). Maintenance: `KNOWN_AIRCRAFT`, replaces B3a and the fleet of B3d (**implemented**; reads `manufacturingDate`). Extra payload field: `manufacturingDate` |
 | | `AircraftStatusChanged` | `aircraft.status-changed` | US105 status changed, including the change requested by Maintenance (B3b) | same fields; `modelName` and `seatingCapacity` may be omitted (null keeps the stored value) | same |
 | | `AircraftModelCreated` | `aircraft-model.created` | US101 aircraft model registered | `modelName`, `maximumRange` (km), `version`; extra: `manufacturer`, `seatingCapacity`, `fuelCapacity`, `cruisingSpeed` | Aircraft Management replicas: `REPLICATED_AIRCRAFT_MODEL` (**implemented**). Flight Routes: `KNOWN_AIRCRAFT_MODEL`, replaces B1b (**consumer ready, off**). Maintenance: `KNOWN_AIRCRAFT_MODEL`, replaces B3c (**implemented**) |
 | | `AircraftModelUpdated` (**added in Assignment 2**) | `aircraft-model.updated` | US201 specifications updated (e.g. `maximumRange`) | same as `AircraftModelCreated` | Aircraft Management replicas (**implemented**). Flight Routes: `KNOWN_AIRCRAFT_MODEL` (**consumer updated**, it was bound to `aircraft-model.*` already) |
@@ -1613,100 +1618,23 @@ A consumer that decides on its local copy decides on data that may be **millisec
 - Maintenance US115 on its copy of an aircraft (`KNOWN_AIRCRAFT`): the copy gives the model (template applicability), but the status change is the B3b **command**, validated by Aircraft Management (the owner): an aircraft that went `IN_FLIGHT` a few ms earlier is refused with `409` and nothing is saved.
 - Maintenance US222 (fleet and flight hours from its copies) is informative, like the statistics above. Flights scheduled before Maintenance's queue `<instanceId>.flightroutes` existed are not in its copy (Flight Routes has no replay); while no flight event was received at all, Maintenance asks Aircraft Management for the hours.
 
-<a id="src-2-containers-unicorns-mock"></a>
 
-*Source: docs/2-containers/Unicorns-Mock.md*
+<a id="sec-10-assignment-3-saga-messages-maintenance"></a>
 
+#### 10. Assignment 3 — saga messages (Maintenance)
 
-<a id="sec-the-api-v2-unicorns-mock-l2"></a>
+Step **T3a** of the SFO saga ("no maintenance due within the window", the Maintenance half of T3 of Aircraft & Maintenance). Commands and replies go through RabbitMQ; the contract is published as JSON Schema + AsyncAPI in [5-scenarios/maintenance/contracts](5-scenarios/maintenance/contracts/maintenance-saga-asyncapi.yaml). Design and decisions: [Maintenance-Assignment3](#src-3-components-maintenance-maintenance-assignment3).
 
-### The `/api/v2/unicorns` mock (L2)
-
-SIDIS Assignment 2 asks for a mock endpoint `/api/v2/unicorns` that returns the "mood" of the airplanes in JSON, and for an explanation of how it fits CQRS. This page is that explanation, plus how to create and run the mock.
-
-Files: [`5-scenarios/unicorns/postman/UnicornsMock.postman_collection.json`](5-scenarios/unicorns/postman/UnicornsMock.postman_collection.json) (collection "AISafe - Unicorns Mock", one request with a saved example and tests) and [`UnicornsMock.postman_environment.json`](5-scenarios/unicorns/postman/UnicornsMock.postman_environment.json) (variable `unicornsMockUrl`).
-
-
-<a id="sec-1-contract"></a>
-
-#### 1. Contract
-
-`GET {{unicornsMockUrl}}/api/v2/unicorns` → `200`, `Content-Type: application/json`, a JSON **array** with one item per aircraft:
-
-| Field | Type | Meaning |
-|---|---|---|
-| `registration` | string | Aircraft registration (identity in Aircraft Management), e.g. `CS-TUA` |
-| `model` | string | Aircraft model name |
-| `operationalStatus` | string | `AVAILABLE`, `IN_FLIGHT`, `UNDER_MAINTENANCE` or `INACTIVE` (same values as Aircraft Management) |
-| `mood` | string | Derived from `operationalStatus` (rule below) |
-| `timestamp` | ISO-8601 instant | When the read model last applied a status event for this aircraft |
-| `source` | string | Always `"read-model"`: the answer comes from the query side |
-
-Mood rule (a pure function of the status, computed when the event is projected):
-
-| `operationalStatus` | `mood` |
+| | Contract |
 |---|---|
-| `AVAILABLE` | `HAPPY` |
-| `IN_FLIGHT` | `BUSY` |
-| `UNDER_MAINTENANCE` | `GROUNDED_AND_GRUMPY` |
-| anything else | `NEUTRAL` |
-
-```json
-[
-  { "registration": "CS-TUA", "model": "A320", "operationalStatus": "AVAILABLE",
-    "mood": "HAPPY", "timestamp": "2026-11-18T09:15:00Z", "source": "read-model" },
-  { "registration": "CS-TUC", "model": "E195", "operationalStatus": "UNDER_MAINTENANCE",
-    "mood": "GROUNDED_AND_GRUMPY", "timestamp": "2026-11-17T22:47:10Z", "source": "read-model" }
-]
-```
-
-The request's tests check: only `GET` is used, status `200`, JSON content type, the body is a non-empty array, every item has `registration` and `mood`, every mood follows the rule, and every item has `source = "read-model"` and a valid `timestamp`.
-
-
-<a id="sec-2-the-api-v2-unicorns-mock-and-cqrs"></a>
-
-#### 2. The `/api/v2/unicorns` mock and CQRS
-
-- **It is a pure query (read side).** The endpoint only reads. In the CQRS design of AISafe it would be served by a **projection**: a table such as `AIRCRAFT_MOOD(registration, model, operationalStatus, mood, timestamp)`, kept by any service that subscribes to Aircraft Management's `AircraftRegistered` and `AircraftStatusChanged` events (see [Integration-Contracts §9.4](#sec-9-4-events-expected-from-the-other-services)). Each event upserts one row and recomputes `mood`. A `GET` reads that table and nothing else.
-- **It never touches the write model.** The aircraft aggregate lives in Aircraft Management's own database, and only its commands (register, change status) change it. The mood projection is never written by a client and never queried by the write side. This is the same split Flight Routes uses: commands on the owner's `FlightRoute`/`ScheduledFlight`, queries on `REPLICATED_ROUTE`/`REPLICATED_SCHEDULED_FLIGHT`.
-- **Why a mock is legitimate here.** What consumers depend on is the **read-model contract** (the JSON above), not on how or where writes happen. Because the query side is independent of the command side, the contract can be stubbed by a Postman mock server and used by front-ends, tests and other teams before the projection exists. Swapping the mock for the real projection does not change any consumer, as long as the contract is kept.
-- **It shows query-side independence.** The mock answers even when Aircraft Management (the writer) is down. A real projection would behave the same way: it keeps answering from its own copy.
-- **It shows eventual consistency.** `timestamp` is when the read model *applied* the last status event, not when the aircraft changed. Between a status change in Aircraft Management and the arrival of its event, the mood may be stale (typically milliseconds; longer if the consumer is down, since the event waits in its durable queue). Clients that need the authoritative status must ask the write side (`GET /api/aircrafts/{registration}`).
-
-
-<a id="sec-3-create-and-run-the-mock-server-postman-app"></a>
-
-#### 3. Create and run the mock server (Postman app)
-
-1. Open Postman. **Import** (top left) → select `docs/5-scenarios/unicorns/postman/UnicornsMock.postman_collection.json` and `UnicornsMock.postman_environment.json`.
-2. In the sidebar, open the **AISafe - Unicorns Mock** collection → `...` (View more actions) → **Mock collection**.
-3. Name it `aisafe-unicorns-mock`. Leave the environment empty (the mock does not need it) and choose **public** or private access. Click **Create Mock Server**.
-4. Copy the mock server URL Postman shows (`https://<id>.mock.pstmn.io`).
-5. Open **Environments** → **AISafe Unicorns Mock** → paste the URL into the current value of `unicornsMockUrl` (no trailing `/`). Save.
-6. Select the **AISafe Unicorns Mock** environment (top right), open `GET /api/v2/unicorns - aircraft moods (read model)` and click **Send**. The mock returns the saved example `200 - aircraft moods`; the **Test Results** tab shows 7 passed tests.
-7. Optional, from the command line: export the environment with the real URL, then
-   `npx newman run docs/5-scenarios/unicorns/postman/UnicornsMock.postman_collection.json -e <exported-environment>.json`
-   (or pass `--env-var unicornsMockUrl=https://<id>.mock.pstmn.io`).
-
-A private mock server also needs the header `x-api-key: <your Postman API key>`. Add it to the request if you chose private access.
-
-To change what the mock returns, edit the saved example (`200 - aircraft moods`) in the collection. Postman mock servers answer with the example whose method and path match the request.
-
-
-<a id="sec-4-the-real-projection-in-aircraft-management-assignment-2"></a>
-
-#### 4. The real projection in Aircraft Management (Assignment 2)
-
-Aircraft Management implements the same contract for real: `GET /api/v2/unicorns` on any of its replicas (JWT of any AISafe role), served by the projection **`AIRCRAFT_MOOD`** exactly as described in section 2.
-
-| Piece | Class |
-|---|---|
-| Projection (write side of the read model) | `AircraftProjection`: on `AircraftRegistered` / `AircraftStatusChanged` it upserts `REPLICATED_AIRCRAFT` **and** `AIRCRAFT_MOOD` in one transaction, with `mood = AircraftMood.moodOf(status)` and `timestamp` = when the event was applied |
-| Query | `UnicornsController` → `AircraftMoodQueryService` → `AircraftMoodRepository.findAllOrdered()`; `source` is always `"read-model"` |
-| Tests | `AircraftMoodTest` (rule), `ReplicaCollaborationTest` (moods converge on both replicas after a status change; still answered with the owner down), Postman folder 6 of the Aircraft Management collection (same checks as the mock, plus a poll until a new mood reaches another replica) |
-
-Because every replica keeps its own `AIRCRAFT_MOOD`, the endpoint answers on any replica even when the owners of the aircraft (or the whole write side) are down, and the mock server and the real endpoint are interchangeable for a consumer: the same JSON, the same tests.
-
+| Exchange / routing key | `aisafe.saga.commands` (direct, durable) / `maintenance.verify-maintenance-window` |
+| Queue | `maintenance.saga-commands` (durable, `x-single-active-consumer`, DLX `aisafe.dlx` → `maintenance.saga-commands.dlq`), declared by Maintenance |
+| Command | `VerifyMaintenanceWindow`: `commandId` (idempotency key), `sagaId`, `aircraftRegistration`, `windowStart`, `windowEnd` (ISO-8601 instants, UTC) required; `commandType`, `schemaVersion`, `sagaType`, `step`, `issuedAt`, `replyTo` optional |
+| AMQP properties of the command | `reply_to` (queue of the orchestrator), `correlation_id`; headers `x-saga-id`, `traceparent` (W3C), `X-Correlation-Id` |
+| Reply | to the default exchange with routing key = `reply_to` (fallback `flightoperations.saga-replies`), same `correlation_id`, headers `x-saga-id`, `x-saga-step`, `traceparent`, `X-Correlation-Id` |
+| Reply body | `MaintenanceWindowVerified` (`outcome = SUCCESS`) / `MaintenanceWindowRejected` (`outcome = FAILURE`, `reason` ∈ `ONGOING_MAINTENANCE`, `MAINTENANCE_DUE`, `UNKNOWN_AIRCRAFT`, `INVALID_COMMAND`, `findings[] {type, reference, description}`), `commandId`, `sagaId`, `step`, `respondedBy`, `respondedAt`, `schemaVersion = 1` |
+| Guarantees | at-least-once; the same `commandId` is processed once and always gets the same reply; replies are persistent and confirmed; the orchestrator keeps the first reply per `(sagaId, step)` |
+| Query equivalent | `GET /api/v3/maintenance-windows/{registration}?from=&to=` (HTTP, for planners; the saga uses the broker) |
 
 <div style="page-break-before: always;"></div>
 
@@ -1878,19 +1806,19 @@ The module is split into a **command side** (writes) and a **query side** (reads
 | Component | Technology / classes | Responsibility |
 |---|---|---|
 | **Security & Observability filters** | `common` filters + [`AircraftManagementAuthorizationRules`](../code/aircraftmanagement/src/main/java/isep/psoft/aisafe/infrastructure/security/AircraftManagementAuthorizationRules.java) | Correlation id, audit log, `X-Service-Key` check, JWT authentication, role rules per endpoint. The rules accept the roles of the **end users of the consumer services**, because the JWT is forwarded |
-| **Controllers** | `AircraftController`, `AircraftModelController`, `AircraftStatisticsController`, `AircraftModelStatisticsController`, `AircraftAvailabilityController`, [`UnicornsController`](../code/aircraftmanagement/src/main/java/isep/psoft/aisafe/aircraftmanagement/controllers/UnicornsController.java) | Unchanged REST API: POST/PATCH go to the command side, every GET to the query side. New: `GET /api/v2/unicorns` |
+| **Controllers** | `AircraftController`, `AircraftModelController`, `AircraftStatisticsController`, `AircraftModelStatisticsController`, `AircraftAvailabilityController` | Unchanged REST API: POST/PATCH go to the command side, every GET to the query side |
 | **Command side** | package [`command`](../code/aircraftmanagement/src/main/java/isep/psoft/aisafe/aircraftmanagement/command): `CreateAircraftModelService` (US101), `UpdateAircraftModelService` (US201), `CreateAircraftService` (US102), `UpdateAircraftStatusService` (US105, B3b) | Validate, write the **owner's** write model (forward to the owner if the entity is not local), emit one event. Checks that need data of every replica (registration / model name unique, model exists) read the local read models |
 | **Event emitter and relay** | `AircraftManagementEventEmitter`, `OutgoingIntegrationEvent`, `IntegrationEventRelay`, `IntegrationEventTransport` (+ `infrastructure.messaging.RabbitIntegrationEventTransport`) | Build one `IntegrationEvent`, apply it to the local read model **in the write transaction** (read-your-writes), publish the same event after the commit through `common`'s `EventPublisher` |
 | **Startup synchronisation** | `ReadModelSynchronizer`, `AircraftStateRepublisher`, event `AircraftSyncRequested` (same design as Airports) | On start, a replica republishes the state of every model and aircraft it **owns** (same `version`) and asks the other replicas to do the same, so a late or new replica fills its read model, and a late subscriber or an event lost while the broker was down is healed (section 6) |
 | **Write model** | `AircraftRepository`, `AircraftModelRepository` (Spring Data JPA) | Rows **owned** by this replica only; used only by the command side, the bootstrap and the announcer |
-| **Query side** | package [`query`](../code/aircraftmanagement/src/main/java/isep/psoft/aisafe/aircraftmanagement/query): `SearchAircraftsService` (US103, US104, B1a, B3a), `SearchAircraftModelsService` (B1b, B3c), `AircraftAvailabilityService` (US205), `CalculateOperationalHoursService` (US206, B3d), `TopUtilizedModelsService` (US204), `FindCompatibleRoutesService` (US203), `FlightMinutesService`, `AircraftMoodQueryService` (unicorns) | Answer every GET from **this replica's read models**: no peer call, no aggregation, no call to Flight Routes, never `X-Partial-Response` |
-| **Read models** | `ReplicatedAircraft`, `ReplicatedAircraftModel`, `AircraftMood` and their repositories | Copies of the aircraft and models of **every** replica (with owner, source version and last event) and the mood projection |
-| **Projections** | `AircraftManagementEventRouter`, `AircraftProjection` (aircraft + mood, one transaction), `AircraftModelProjection`, `infrastructure.messaging.JpaProcessedEventStore` | Apply events idempotently (eventId recorded in the same transaction), ignore stale versions and unknown types |
+| **Query side** | package [`query`](../code/aircraftmanagement/src/main/java/isep/psoft/aisafe/aircraftmanagement/query): `SearchAircraftsService` (US103, US104, B1a, B3a), `SearchAircraftModelsService` (B1b, B3c), `AircraftAvailabilityService` (US205), `CalculateOperationalHoursService` (US206, B3d), `TopUtilizedModelsService` (US204), `FindCompatibleRoutesService` (US203), `FlightMinutesService` | Answer every GET from **this replica's read models**: no peer call, no aggregation, no call to Flight Routes, never `X-Partial-Response` |
+| **Read models** | `ReplicatedAircraft`, `ReplicatedAircraftModel` and their repositories | Copies of the aircraft and models of **every** replica (with owner, source version and last event) |
+| **Projections** | `AircraftManagementEventRouter`, `AircraftProjection`, `AircraftModelProjection`, `infrastructure.messaging.JpaProcessedEventStore` | Apply events idempotently (eventId recorded in the same transaction), ignore stale versions and unknown types |
 | **Event listener** | `AircraftManagementEventsListener` (`@RabbitListener`), `infrastructure.messaging.AircraftManagementMessagingConfiguration` | Consume `aircraft.*`, `aircraft-model.*` and `aircraft-sync.requested` from this replica's queue; ack after commit; bounded retry then DLQ (`common`) |
 | **Flight Routes read models** | package `query.external`: `KnownRoute`, `KnownScheduledFlight`, `FlightRoutesEventsProjection`, `FlightRoutesEventsListener`; `events.external` (contracts) | Consumer of Flight Routes' `route.*` and `scheduled-flight.*` (queue `<instanceId>.flightroutes`); feeds US203 (replaces B6) and US204/US206 (replaces B4b) |
 | **Event contracts** | package `events`: `AircraftEvents`, `AircraftEventPayload`, `AircraftModelEvents`, `AircraftModelEventPayload` | Published language of Aircraft Management (names, routing keys, payload records) |
 | **Domain model** | `domain` package: `Aircraft`, `AircraftModel`, `AircraftStatus`, views `AircraftSummary`, `AircraftModelSummary` | Aggregates and invariants; status transition rule — see [L4](#src-4-code-aircraftmanagement-aircraftmanagement-code) |
-| **Assembler / DTOs** | `AircraftAssembler`, `dto` package (`PageDTO`, `AircraftMoodDTO`, ...) | API contract separate from the domain; stable page format |
+| **Assembler / DTOs** | `AircraftAssembler`, `dto` package (`PageDTO`, `AircraftDTO`, ...) | API contract separate from the domain; stable page format |
 | **PeerClient / ResilientExecutor** *(common)* | `PeerClient`, `ResilientExecutor`, `CircuitBreaker` | Only `forwardToOwner`: a PATCH for an aircraft / model owned by another replica |
 | **Error mapping / OpenAPI** | `GlobalExceptionHandler`, `OpenApiConfig` | Exception → HTTP status; Swagger UI with the JWT *Authorize* button |
 | *Demo data* | `DemoDataBootstrap` (profile `demo`) | On `ApplicationReadyEvent`, inserts this replica's demo models/aircraft **only if missing** and emits their events like any other write |
@@ -1924,12 +1852,6 @@ Every endpoint is served by every replica. **Every GET answers from the local re
 | GET | `/api/aircraft-models/{modelName}` | **B1b**, B3c | query | model name | `200` `AircraftModelDTO` | ATCC, BACKOFFICE_OPERATOR, MAINTENANCE_* |
 | PATCH | `/api/aircraft-models/{modelName}` | US201 | command (owner) | `UpdateAircraftModelDTO` (any subset) | `200` `AircraftModelDTO` | BACKOFFICE_OPERATOR |
 | GET | `/api/aircraft-models/top-utilized?limit=` | US204 | query | `limit` 1–20 (default 5) | `200` `List<ModelUtilizationDTO>` | BACKOFFICE_OPERATOR, ATCC |
-
-**Assignment 2 — `/api/v2/unicorns`**
-
-| Method | Endpoint | Side | Output | Roles |
-|---|---|---|---|---|
-| GET | `/api/v2/unicorns` | query (projection `AIRCRAFT_MOOD`) | `200` `List<AircraftMoodDTO>`: `registration`, `model`, `operationalStatus`, `mood`, `timestamp`, `source = "read-model"` ([contract](#src-2-containers-unicorns-mock)) | any AISafe role |
 
 `X-Partial-Response` is no longer produced by this service. Infrastructure endpoints (from `common` / Spring Boot): `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` (includes RabbitMQ), `POST /auth/dev-token` (development only), `/swagger-ui.html`.
 
@@ -1994,8 +1916,8 @@ POST/PATCH ─▶ command/*Service ──(1) save + flush──▶ write model (
                         ┌─────────────────────────────────────────────┬───────────────┴──────────────┐
                         ▼                                             ▼                              ▼
        aircraftmanagement-1.aircraftmanagement        ...-2/-3.aircraftmanagement        flightroutes-N.aircraftmanagement
-       (owner: eventId already processed → skipped)   → REPLICATED_AIRCRAFT(_MODEL),     (Flight Routes KNOWN_AIRCRAFT*,
-                                                        AIRCRAFT_MOOD                      when enabled)
+       (owner: eventId already processed → skipped)   → REPLICATED_AIRCRAFT(_MODEL)      (Flight Routes KNOWN_AIRCRAFT*,
+                                                                                           when enabled)
 
 [aisafe.flightroutes.events] ─ route.*, scheduled-flight.* ─▶ aircraftmanagement-N.flightroutes ─▶ KNOWN_ROUTE, KNOWN_SCHEDULED_FLIGHT
 
@@ -2006,7 +1928,6 @@ GET ─▶ query/*Service ─▶ local tables only (no peer calls, no call to Fl
 |---|---|---|
 | `REPLICATED_AIRCRAFT` | `AircraftRegistered`, `AircraftStatusChanged` | US103/B1a/B3a by id, US104 search, US205, fleet of US204/US206; uniqueness check of US102 |
 | `REPLICATED_AIRCRAFT_MODEL` | `AircraftModelCreated`, `AircraftModelUpdated` | B1b/B3c, range of US203; uniqueness of US101, model check of US102 |
-| `AIRCRAFT_MOOD` | `AircraftRegistered`, `AircraftStatusChanged` | `GET /api/v2/unicorns` |
 | `KNOWN_ROUTE` | Flight Routes `RouteCreated`, `RouteUpdated` | US203 (replaces B6) |
 | `KNOWN_SCHEDULED_FLIGHT` | Flight Routes `ScheduledFlightCreated`, `ScheduledFlightStatusChanged` | US204, US206 (replaces B4b) |
 | `PROCESSED_EVENT` | every applied event | idempotency |
@@ -2021,7 +1942,7 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-aircraftmanagement-aircraftma
 #### 7. Observations
 
 - **O1 — HATEOAS.** `AircraftAssembler` returns plain DTOs (no `_links`); the contract allows adding them later.
-- **O2 — Implementation status.** US101–US105, US201, US203–US206 and `/api/v2/unicorns` are implemented. US202 (model image) and the bonus US223/US224 are not.
+- **O2 — Implementation status.** US101–US105, US201 and US203–US206 are implemented. US202 (model image) and the bonus US223/US224 are not.
 - **O3 — US205 "real time".** Availability is read from the local read model: current on the owner replica as soon as the command commits, and on the other replicas once the `AircraftStatusChanged` event is applied (typically milliseconds). Flight Routes still reads the status over HTTP (B1a), so scheduling (US212) uses the owner's current value.
 
 <a id="src-4-code-aircraftmanagement-aircraftmanagement-code"></a>
@@ -2059,7 +1980,7 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-aircraftmanagement-aircraftma
 - **Optimistic locking.** Both roots have `@Version`. Two concurrent updates of the same aircraft in the owner replica → the second fails with `ObjectOptimisticLockingFailureException` → `409`. `saveAndFlush` forces the check inside the request, so the conflict is reported to the caller.
 - **State only through behaviour.** `Aircraft` and `AircraftModel` have no setters; `Aircraft.status` changes only through `changeStatus`, which holds the transition rule. Constructors validate, so an invalid aggregate cannot be created.
 - **Views** (not persisted, no identity): [`AircraftSummary`](../code/aircraftmanagement/src/main/java/isep/psoft/aisafe/aircraftmanagement/domain/AircraftSummary.java) and [`AircraftModelSummary`](../code/aircraftmanagement/src/main/java/isep/psoft/aisafe/aircraftmanagement/domain/AircraftModelSummary.java) — immutable records, independent of the replica that owns the record. Assignment 2: the query side builds them from the CQRS read models (`ReplicatedAircraft.toSummary()`, `ReplicatedAircraftModel.toSummary()`), never from peer DTOs.
-- **Write model vs read model (Assignment 2).** `Aircraft`/`AircraftModel` are the **write model**: only the owner replica stores and changes a given row. `ReplicatedAircraft`, `ReplicatedAircraftModel` and `AircraftMood` (package `query`) are **read models**: plain JPA entities without behaviour, written only by projections from events, with the owner's `sourceVersion` (not a local `@Version`).
+- **Write model vs read model (Assignment 2).** `Aircraft`/`AircraftModel` are the **write model**: only the owner replica stores and changes a given row. `ReplicatedAircraft` and `ReplicatedAircraftModel` (package `query`) are **read models**: plain JPA entities without behaviour, written only by projections from events, with the owner's `sourceVersion` (not a local `@Version`).
 - **Status transitions.** Only the rule "`IN_FLIGHT` → `UNDER_MAINTENANCE`/`INACTIVE` is forbidden" exists (proposal for contract question Q7). Other transitions are accepted; setting the current status again is a no-op.
 - **Statuses** are the strings fixed in [Integration-Contracts §2.2](#src-2-containers-integration-contracts): `AVAILABLE`, `IN_FLIGHT`, `UNDER_MAINTENANCE`, `INACTIVE` (the value Flight Routes requires to schedule is exactly `AVAILABLE`). `AircraftStatus.parse` accepts any case and rejects unknown values with `400`.
 
@@ -2097,7 +2018,7 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-aircraftmanagement-aircraftma
 | ...detecting concurrent updates? | `@Version` + `saveAndFlush` | **Optimistic Locking** → `409` |
 | ...keeping other services' copies of the model current? | `AircraftModelUpdated` (new event of Assignment 2) | Flight Routes `KNOWN_AIRCRAFT_MODEL` also applies it |
 
-**Queries (US103, US104, US203–US206, B1, B3, unicorns) — query side**
+**Queries (US103, US104, US203–US206, B1, B3) — query side**
 
 | Question | Answer | Justification |
 |---|---|---|
@@ -2107,7 +2028,6 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-aircraftmanagement-aircraftma
 | ...knowing the flight minutes and the routes (data of Flight Routes)? | `FlightRoutesEventsProjection` → `KnownScheduledFlight`, `KnownRoute`; `FlightMinutesService` sums minutes per registration | **Anti-Corruption Layer** by events (`events.external` payloads with only the fields used) — replaces the HTTP bridges B4b/B6 |
 | ...joining fleet and minutes? | `CalculateOperationalHoursService`, `TopUtilizedModelsService` | **Application Service** — the model of an aircraft is Aircraft Management data |
 | ...finding compatible routes? | `FindCompatibleRoutesService`: range of the **model**, capacity of the **aircraft**, `KnownRouteRepository.findCompatibleRoutes` (same rule as Flight Routes) | **Information Expert** |
-| ...computing the mood of an aircraft? | `AircraftMood.moodOf(status)` in `AircraftProjection` (same transaction as `ReplicatedAircraft`) | Projection computed at write time, the GET only reads |
 
 
 <a id="sec-4-package-organization"></a>
@@ -2202,7 +2122,6 @@ The `clients` and `factories` packages are empty (`.gitkeep`): Aircraft Manageme
 | 1B | US204 | Top 5 most utilised aircraft models | Backoffice Operator | Implemented |
 | 1B | US205 | Real-time aircraft availability status (available, in-flight, under maintenance, inactive) | ATCC | Implemented (read model) |
 | 1B | US206 | Total operational hours of each aircraft of the fleet | ATCC | Implemented |
-| A2 | — | `GET /api/v2/unicorns`: mood of every aircraft (SIDIS Assignment 2) | any role | Implemented (projection `AIRCRAFT_MOOD`) |
 | Bonus | US223, US224 | Utilisation graphs; search by features (Wi-Fi, engine type) | ATCC | Planned |
 
 **Supplied to other containers** (the consumers depend on them): **US103** is contract **B1a** and **US101/US103** give **B1b** (Flight Routes, US212/US213); **US103** is also **B3a** and **US105** is **B3b** (Maintenance, US115/US119). See [Integration-Contracts §4](#sec-4-bridges).
@@ -2218,7 +2137,7 @@ The `clients` and `factories` packages are empty (`.gitkeep`): Aircraft Manageme
 - **Registration format (Q10, proposal):** `PREFIX-SUFFIX`, upper case, e.g. `CS-TUA` (`^[A-Z0-9]{1,2}-[A-Z0-9]{2,5}$`), checked when an aircraft is registered. To be confirmed with the customer.
 - **"Most utilised" (Q5):** total **flight time** (minutes) of all the aircraft of the model, from the Flight Routes `ScheduledFlightCreated` events (Assignment 1: contract B4b). Models without flights are not ranked.
 - **Pagination (Q8):** a stable `PageDTO` (`content`, `page`, `size`, `totalElements`, `totalPages`) instead of Spring's `Page`; maximum size 100.
-- **Roles (Q4):** US102 → ATCC; US101 → Backoffice Operator; reads (US103/US104, B1, B3a) also for the Backoffice and Maintenance roles because the JWT of the consumer's user is forwarded; US105/B3b → ATCC and Maintenance roles; US203/US206 → ATCC; US204 → Backoffice Operator and ATCC; `/api/v2/unicorns` → any AISafe role.
+- **Roles (Q4):** US102 → ATCC; US101 → Backoffice Operator; reads (US103/US104, B1, B3a) also for the Backoffice and Maintenance roles because the JWT of the consumer's user is forwarded; US105/B3b → ATCC and Maintenance roles; US203/US206 → ATCC; US204 → Backoffice Operator and ATCC.
 - **Open question Q-AM1 (US205):** what is "in-flight"? Today `IN_FLIGHT` is only a status that can be set through US105. A real-time value would be derived from the scheduled flights of Flight Routes (a flight whose date/time interval contains *now*), which needs a new endpoint there. To be decided with the customer and the Flight Routes owner before implementing.
 
 
@@ -2230,7 +2149,7 @@ The `clients` and `factories` packages are empty (`.gitkeep`): Aircraft Manageme
 
 **Queries:** AC9 US104 filters (`modelName`, `status`, `manufacturingYear`) are optional and combinable, results sorted by registration, paginated **after** merging all replicas (`page` ≥ 0, `size` 1–100, else `400`); AC10 US203 uses the model's range and the aircraft's own capacity, only `ACTIVE` compatible routes of all Flight Routes replicas; AC11 US204 ranks models by total flight minutes (ties by model name), `limit` 1–20 (default 5), models without flights are excluded; AC12 US206 lists **every** aircraft of the fleet, with 0 hours when it has no flights.
 
-**Distribution (Assignment 2):** AC13 any replica answers every GET from its local read models, which hold the data of all replicas; `404` only if no replica has announced the record; never `X-Partial-Response`; AC14 a replica answers reads even with its peers (and Flight Routes) down; AC15 an aircraft/model is only modified by its owner replica, a command on another replica is forwarded (`503` if the owner is down); AC16 every committed change is published once, after the commit, as a state-carrying event with the entity's `version`; AC17 consumers apply an event at most once (eventId) and ignore older versions and unknown types; a failing handler is retried and then dead-lettered; AC18 the owner reads its own write immediately, the other replicas after the event (eventual consistency); AC19 US203, US204 and US206 are computed from Flight Routes events (no HTTP call to Flight Routes); AC20 `/api/v2/unicorns` follows the mood rule of the contract and reports `source = "read-model"`; AC21 peer requests without a valid `X-Service-Key` → `401`, JWT + roles on every endpoint; AC22 the contract fields of B1a/B1b are never `null`.
+**Distribution (Assignment 2):** AC13 any replica answers every GET from its local read models, which hold the data of all replicas; `404` only if no replica has announced the record; never `X-Partial-Response`; AC14 a replica answers reads even with its peers (and Flight Routes) down; AC15 an aircraft/model is only modified by its owner replica, a command on another replica is forwarded (`503` if the owner is down); AC16 every committed change is published once, after the commit, as a state-carrying event with the entity's `version`; AC17 consumers apply an event at most once (eventId) and ignore older versions and unknown types; a failing handler is retried and then dead-lettered; AC18 the owner reads its own write immediately, the other replicas after the event (eventual consistency); AC19 US203, US204 and US206 are computed from Flight Routes events (no HTTP call to Flight Routes); AC20 a status change on the owner reaches the read model of every replica (`AircraftStatusChanged`); AC21 peer requests without a valid `X-Service-Key` → `401`, JWT + roles on every endpoint; AC22 the contract fields of B1a/B1b are never `null`.
 
 
 <a id="sec-3-system-sequence-diagram"></a>
@@ -2263,10 +2182,6 @@ The `clients` and `factories` packages are empty (`.gitkeep`): Aircraft Manageme
 
 ![AircraftManagement-SD-FlightRoutesEvents](5-scenarios/aircraftmanagement/svg/AircraftManagement-SD-FlightRoutesEvents.svg)
 
-**S4 — `/api/v2/unicorns` and CQRS**
-
-![AircraftManagement-SD-Unicorns](5-scenarios/aircraftmanagement/svg/AircraftManagement-SD-Unicorns.svg)
-
 
 <a id="sec-4-2-use-case-scenarios"></a>
 
@@ -2293,11 +2208,11 @@ From `code/`: `./mvnw -pl aircraftmanagement -am test` (no broker needed: messag
 | `AircraftTest`, `AircraftModelTest`, `AircraftStatusTest` | Unit (domain) | Invariants, status parsing and the transition rule |
 | `command/CreateAircraftServiceTest`, `CreateAircraftModelServiceTest` | Unit (Mockito) | Uniqueness and model existence on the read models (`409`/`400`), write on this replica, one event emitted |
 | `command/UpdateAircraftStatusServiceTest`, `UpdateAircraftModelServiceTest` | Unit (Mockito) | Owner write + `AircraftStatusChanged` / `AircraftModelUpdated`; same status → no event; forwarding to the owner (who publishes); `404`, `400`, `409` |
-| `query/TopUtilizedModelsServiceTest`, `AircraftAvailabilityServiceTest`, `AircraftMoodTest` | Unit | US204 ranking from flight minutes, US205, the mood rule |
+| `query/TopUtilizedModelsServiceTest`, `AircraftAvailabilityServiceTest` | Unit | US204 ranking from flight minutes, US205 |
 | `messaging/ReadModelProjectionsTest` | Integration (one real replica, events as JSON trees) | Idempotency (eventId recorded), stale versions ignored, status-only events, `AircraftModelUpdated`, unknown types, no AMQP bean with messaging off |
-| **`distributed/ReplicaCollaborationTest`** | **Distributed** — two real replicas, events delivered by `support/InProcessEventBus` (JSON, one delivery per replica, like one queue per replica) | S1–S6: owners, read-your-writes, every replica sees everything, duplicates on the read model, forwarding of US105/US201 and propagated `409`, moods converge, US203/US204/US206 from Flight Routes events (with a duplicate delivery), a late replica filled by the sync request of its peers, health probes, replica failure (reads still work, owner writes → `503`) |
+| **`distributed/ReplicaCollaborationTest`** | **Distributed** — two real replicas, events delivered by `support/InProcessEventBus` (JSON, one delivery per replica, like one queue per replica) | S1–S6: owners, read-your-writes, every replica sees everything, duplicates on the read model, forwarding of US105/US201 and propagated `409`, statuses converge, US203/US204/US206 from Flight Routes events (with a duplicate delivery), a late replica filled by the sync request of its peers, health probes, replica failure (reads still work, owner writes → `503`) |
 
-**Postman:** [postman/AircraftManagement.postman_collection.json](5-scenarios/aircraftmanagement/postman/AircraftManagement.postman_collection.json) + [environment](5-scenarios/aircraftmanagement/postman/AircraftManagement.postman_environment.json). Folders: 0 setup (tokens, readiness), 1–2 commands and queries (US101–US105, US201), **3 CQRS read models and owner replicas (polls until the replicas converge)**, 4 US205, **5 Flight Routes data from events**, **6 `/api/v2/unicorns`**, **7 asynchronous integration with Flight Routes and Airports (end to end)**, 8 replica failure (stop replica 3 first). Run in order with the Collection Runner or newman. The Postman mock of the unicorns contract is in [../unicorns/postman](5-scenarios/unicorns/postman).
+**Postman:** [postman/AircraftManagement.postman_collection.json](5-scenarios/aircraftmanagement/postman/AircraftManagement.postman_collection.json) + [environment](5-scenarios/aircraftmanagement/postman/AircraftManagement.postman_environment.json). Folders: 0 setup (tokens, readiness), 1–2 commands and queries (US101–US105, US201), **3 CQRS read models and owner replicas (polls until the replicas converge)**, 4 US205, **5 Flight Routes data from events**, **6 status change converging on every replica**, **7 asynchronous integration with Flight Routes and Airports (end to end)**, 8 replica failure (stop replica 3 first). Run in order with the Collection Runner or newman.
 
 
 <a id="sec-6-demo"></a>
@@ -2312,11 +2227,11 @@ From `code/` (RabbitMQ: `infra/.env`, see [docs/README.md](#sec-how-to-build-and
 4. `POST http://localhost:8081/auth/dev-token` `{"username":"atcc1","roles":["ATCC"]}` (and `BACKOFFICE_OPERATOR`, `MAINTENANCE_TECHNICIAN`) → tokens.
 5. Run the Postman collection, or by hand:
    - `GET :8081/api/aircrafts` and `:8281/api/aircrafts` → the same 6 aircraft, answered locally (no peer call in the logs).
-   - `PATCH :8081/api/aircrafts/CS-TUC/status` `{"status":"UNDER_MAINTENANCE"}` → forwarded to replica 2 (owner); its log shows `Published AircraftStatusChanged`, the logs of replicas 1 and 3 show `Applied AircraftStatusChanged for aircraft CS-TUC`; `GET :8281/api/v2/unicorns` → CS-TUC `GROUNDED_AND_GRUMPY`.
+   - `PATCH :8081/api/aircrafts/CS-TUC/status` `{"status":"UNDER_MAINTENANCE"}` → forwarded to replica 2 (owner); its log shows `Published AircraftStatusChanged`, the logs of replicas 1 and 3 show `Applied AircraftStatusChanged for aircraft CS-TUC`; `GET :8281/api/aircrafts/CS-TUC` → `UNDER_MAINTENANCE`.
    - Schedule a flight in Flight Routes (US212) → `GET :8181/api/aircrafts/operational-hours` counts it a few milliseconds later (`ScheduledFlightCreated` consumed); stop Flight Routes and the endpoint still answers.
    - Stop replica 3 → `GET :8081/api/aircrafts/CS-TUE` still `200`; `PATCH …/CS-TUE/status` → `503` (owner down).
 
-H2 console: `http://localhost:8081/h2-console` (JDBC URL `jdbc:h2:file:./data/aircraftManagementdb-1`, from `code/`): tables `AIRCRAFT` (write model), `REPLICATED_AIRCRAFT`, `AIRCRAFT_MOOD`, `KNOWN_ROUTE`, `KNOWN_SCHEDULED_FLIGHT`, `PROCESSED_EVENT`.
+H2 console: `http://localhost:8081/h2-console` (JDBC URL `jdbc:h2:file:./data/aircraftManagementdb-1`, from `code/`): tables `AIRCRAFT` (write model), `REPLICATED_AIRCRAFT`, `KNOWN_ROUTE`, `KNOWN_SCHEDULED_FLIGHT`, `PROCESSED_EVENT`.
 
 
 <a id="sec-7-observations-2"></a>
@@ -2756,7 +2671,7 @@ From `code/`: `./mvnw -pl airports -am test` (no broker needed: messaging is off
 11. **Eventual consistency:** B disconnected from the bus misses a change made on A; after reconnecting, the next event (full state, newer version) makes it converge.
 12. **Replica B stopped:** A still answers **all** airports (no partial response), including B's; a command on an airport of B → `503`.
 
-**Postman:** [postman/Airports.postman_collection.json](5-scenarios/airports/postman/Airports.postman_collection.json) + [environment](5-scenarios/airports/postman/Airports.postman_environment.json), 2 replicas with the `demo` profile and RabbitMQ — folders: 0 setup (health incl. RabbitMQ, tokens), 1 queries on the read model, 2 command → event → read models (with a 1.5 s wait for the eventual-consistency reads), 3 US210 from Flight Routes events, 4 RabbitMQ evidence through the management API (exchange, queues with consumers and DLX, DLQ, bindings), 5 security, 6 replica failure (stop replica 2 before). The mandatory `/api/v2/unicorns` mock is shared by the group: [unicorns/postman](5-scenarios/unicorns/postman/UnicornsMock.postman_collection.json), explained in [Unicorns-Mock.md](#src-2-containers-unicorns-mock).
+**Postman:** [postman/Airports.postman_collection.json](5-scenarios/airports/postman/Airports.postman_collection.json) + [environment](5-scenarios/airports/postman/Airports.postman_environment.json), 2 replicas with the `demo` profile and RabbitMQ — folders: 0 setup (health incl. RabbitMQ, tokens), 1 queries on the read model, 2 command → event → read models (with a 1.5 s wait for the eventual-consistency reads), 3 US210 from Flight Routes events, 4 RabbitMQ evidence through the management API (exchange, queues with consumers and DLX, DLQ, bindings), 5 security, 6 replica failure (stop replica 2 before).
 
 
 <a id="sec-6-demo-2"></a>
@@ -3348,6 +3263,313 @@ H2 console: `http://localhost:8084/h2-console` (JDBC URL `jdbc:h2:file:./data/fl
 
 **Owner:** Diogo Fernandes (1240632) — WP4 Maintenance
 
+<a id="src-3-components-maintenance-maintenance-assignment3"></a>
+
+*Source: docs/3-components/maintenance/Maintenance-Assignment3.md*
+
+
+<a id="sec-maintenance-service-assignment-3-production-readiness"></a>
+
+### Maintenance Service — Assignment 3 (production readiness)
+
+> What the Maintenance service (WP#4) contributes to SIDIS Assignment 3, and how it fits the group design. It builds directly on Assignment 2 ([L3 Components](#src-3-components-maintenance-maintenance-components), [L4 Code](#src-4-code-maintenance-maintenance-code), [+1 Scenarios](#src-5-scenarios-maintenance-maintenance-scenarios)): CQRS, RabbitMQ, a database per replica and three replicas stay in place.
+> Decisions of this part: [ADR-M01 … ADR-M07](3-components/maintenance/adr/). Message contracts: [contracts/](5-scenarios/maintenance/contracts/). OpenAPI: [openapi/maintenance-openapi.yaml](5-scenarios/maintenance/openapi/maintenance-openapi.yaml).
+
+
+<a id="sec-1-scope-and-status"></a>
+
+#### 1. Scope and status
+
+The statement describes three services (Flight Operations, Airports & Routes, Aircraft & Maintenance). In AISafe the **Aircraft & Maintenance** bounded context is realised by **two deployables**, Aircraft Management and Maintenance ([ADR-M01](#src-3-components-maintenance-adr-adr-m01-aircraft-and-maintenanc)). This document covers the Maintenance side only.
+
+| Requirement (statement) | Maintenance part | Status |
+|---|---|---|
+| WP1 a — SFO saga, step T3 "no maintenance due within the window" | Saga participant **T3a** `VerifyMaintenanceWindow` over RabbitMQ (§2) | **Implemented** and tested (unit, distributed, real broker, Postman folder 9) |
+| WP1 a — at least two countermeasures for the lack of isolation | Read-only step before the reservation, re-check by GAUM, single active consumer + idempotency log (§2.4) | Implemented (Maintenance side) |
+| WP1 b — GAUM choreography (design only) | Trigger event of the choreography and its whole flow (§3) | **Designed** (no implementation required) |
+| WP1 c — Event Sourcing of the aircraft aggregate | Events that Maintenance causes in the aircraft stream (`MaintenanceRecorded`, `AircraftGrounded`, `AircraftReturnedToService`) (§4) | Contract defined; the event store belongs to Aircraft Management |
+| WP1 d — idempotent consumers, demonstrated with a duplicate | `SAGA_COMMAND_LOG` (commands) + `PROCESSED_EVENT` (events, Assignment 2) (§2.3) | **Implemented**; duplicate demonstrated in the distributed test and in Postman 9.5–9.7 |
+| WP2 — JSON logs with trace id and saga id | Profile `json` (Logstash format, MDC `traceId`, `sagaId`, `correlationId`, `instance`) | **Implemented** |
+| WP2 — readiness reflects the database and the broker | `readiness` group = `readinessState, db, rabbit` | **Implemented** |
+| WP2 — metrics (Prometheus) and distributed tracing (OpenTelemetry) | `/actuator/prometheus` (HTTP histograms p50/p95/p99, `aisafe_saga_step_seconds`, `aisafe_saga_commands_total`, `aisafe_projection_lag_seconds`, Resilience4j); OpenTelemetry with W3C `traceparent` over HTTP and AMQP (listener and template observation), OTLP export to Jaeger; alert rules in [prometheus-rules.yml](../infra/k8s/maintenance/prometheus-rules.yml) | **Implemented** (verified: an incoming `traceparent` is continued by the listener and by HTTP; the reply carries the same trace id) |
+| WP3 — DLQ + procedure to inspect and reprocess | `GET /api/v3/admin/dead-letters`, `POST /api/v3/admin/dead-letters/{queue}/reprocess` (ADMIN) | **Implemented** |
+| WP3 — resilience patterns (Maintenance interactions) | **Resilience4j** Retry (exponential back-off + jitter) → Circuit Breaker → Bulkhead around every call to Aircraft Management (`AircraftClient`); table in §5 | **Implemented** and tested (`AircraftClientResilienceTest`) |
+| WP4 — roles ADMIN, FLIGHT_PLANNER, MAINTENANCE_ENGINEER, AUDITOR; access matrix | New roles in `MaintenanceAuthorizationRules` (old roles kept) (§6) | **Implemented** (Keycloak resource server is group-wide, in `common`: §9) |
+| WP5 — Docker image (multi-stage, non-root) | [code/maintenance/Dockerfile](../code/maintenance/Dockerfile) | **Implemented** |
+| WP5 — Kubernetes (≥2 replicas, ConfigMap, Secret, probes, requests/limits) | [infra/k8s/maintenance](../infra/k8s/maintenance) (StatefulSet, [ADR-M05](#src-3-components-maintenance-adr-adr-m05-statefulset-database-pe)) | **Implemented** |
+| WP5 — OpenAPI 3 of the external API | [openapi/maintenance-openapi.yaml](5-scenarios/maintenance/openapi/maintenance-openapi.yaml) (generated by springdoc) | **Implemented** |
+| WP5 — message contract of variant D0 (replies of Aircraft & Maintenance to T3) | JSON Schemas + AsyncAPI of the T3a command and reply ([contracts](5-scenarios/maintenance/contracts/)); **Pact message contract** [flightoperations-sfo-orchestrator → maintenance-saga-t3a](../code/maintenance/src/test/resources/pacts/flightoperations-sfo-orchestrator-maintenance-saga-t3a.json) verified by `MaintenanceWindowReplyPactTest` (success and rejection replies, built and serialised by the real handler) | **Implemented** |
+| WP5 — `catalog-info.yaml`, SLIs/SLOs, load test | [catalog-info.yaml](../code/maintenance/catalog-info.yaml), §7, [k6 script](../code/maintenance/loadtest/maintenance-k6.js) | **Implemented** (measurement needs the Prometheus metrics) |
+| Architecture documentation | This page, ADR-M01…M07, sequence diagrams (§2, §3), quality scenarios (§8) | **Implemented** (SVGs to be rendered, §9) |
+
+**Group parameters (G = 4).**
+
+| Parameter | Formula | G = 4 | Where |
+|---|---|---|---|
+| Minimum turnaround | (30 + G) min | 30 + 4 = **34 min** | T3b (Aircraft Management) |
+| Snapshot interval | N = 5 + (G mod 7) | 4 mod 7 = 4 → **9 events** | aircraft event store (Aircraft Management) |
+| Retry, maximum attempts | 2 + (G mod 3) | 4 mod 3 = 1 → **3** (initial call + 2 retries) | Flight Operations → Airports & Routes |
+| Circuit breaker, failure rate | 40 + 5 × (G mod 5) % | 4 mod 5 = 4 → **60 %** | Flight Operations → Airports & Routes |
+| Circuit breaker, sliding window | 10 + G calls | **14 calls** (opens with ≥ 9 failures of the last 14) | Flight Operations → Airports & Routes |
+| Timeout | 800 + 50 × (G mod 4) ms | 4 mod 4 = 0 → **800 ms** | Flight Operations → Airports & Routes |
+
+| Variant | G = 4 | Requirement | Effect on Maintenance |
+|---|---|---|---|
+| R = G mod 3 = 1 | **R1** | at most 4 flight operations per aircraft per calendar day (UTC), rejected in **T3** | none in T3a: the count of operations belongs to the reservations of T3b (Aircraft Management) |
+| A = G mod 4 = 0 | **A0** | `departureTime` → `scheduledDeparture` + `estimatedDeparture` (ISO-8601 with offset) in API v3 | none (Flight Operations API) |
+| F = G mod 5 = 4 | **F4** | second experiment: duplicated and out-of-order delivery of **replies** to the orchestrator | T3a replies carry `commandId`, `sagaId`, `step` and `respondedAt`, and a duplicate command gets an identical reply (§2.3), so the orchestrator can discard repeated or late replies |
+| D = G mod 2 = 0 | **D0** | Canary deployment of Flight Operations; message contract: **replies of Aircraft & Maintenance to the orchestrator (T3)** | the T3a reply is part of the contract: JSON Schema in [contracts](5-scenarios/maintenance/contracts/maintenance-window-reply.schema.json) and Pact provider test `MaintenanceWindowReplyPactTest` (the consumer side, Flight Operations, should publish the same pact from its own test) |
+| Q = G mod 4 = 0 | **Q0** | mandatory: Reliability (fault tolerance) and Security (integrity) | scenarios of §8 (rows 1 and 3) |
+
+
+<a id="sec-2-sfo-saga-step-t3a-maintenance"></a>
+
+#### 2. SFO saga — step T3a (Maintenance)
+
+
+<a id="sec-2-1-what-the-step-does"></a>
+
+##### 2.1 What the step does
+
+T3 of the statement ("reserve the aircraft for the window, ensuring the minimum turnaround and that **no maintenance is due within that window**") is split between the two deployables of Aircraft & Maintenance ([ADR-M02](#src-3-components-maintenance-adr-adr-m02-t3a-read-only-step-befo)):
+
+| Step | Service | Local transaction | Kind | Compensation |
+|---|---|---|---|---|
+| T1 | Flight Operations | create the flight operation `PENDING` | compensable | cancel it (`CANCELLED`) |
+| T2 | Airports & Routes | route active, airports certified, reserve a departure slot | compensable | release the slot |
+| **T3a** | **Maintenance** | **verify the maintenance window (read only)** | **read-only verification** (no state is changed, so there is nothing to compensate) | — (a failure makes the orchestrator compensate T2 and T1) |
+| T3b | Aircraft Management | reserve the aircraft (turnaround of (30 + G) min) — event sourced | pivot (last step that can fail) | release the reservation (`ReservationReleased`) |
+| T4 | Flight Operations | flight operation `SCHEDULED` | retriable | — |
+
+T3a is placed **before** the reservation because it has no side effects: when maintenance is due, the saga fails before anything is reserved in Aircraft Management, so the compensation path only has to undo T2 and T1. The classification of T1, T2, T3b and T4 is the orchestrator's (Flight Operations) and is shown here only for context.
+
+T3a rejects the window when, for the aircraft:
+
+1. a maintenance record is **in progress** (`IN_PROGRESS` in `REPLICATED_MAINTENANCE_RECORD`: the records of every replica) → reason `ONGOING_MAINTENANCE`;
+2. a periodic template applicable to its model becomes **due before the end of the window**, by calendar days (`today = windowEnd`) or by flight hours (current hours + the duration of the flight) — the same `MaintenanceDuePolicy` as US222 → reason `MAINTENANCE_DUE`;
+3. the aircraft is not in the local copy of the fleet (`KNOWN_AIRCRAFT`, fed by `AircraftRegistered`) → reason `UNKNOWN_AIRCRAFT`;
+4. the command is invalid (no saga id, end before start) → reason `INVALID_COMMAND`.
+
+The step uses **only local copies** (read models fed by events): no synchronous call to Aircraft Management or Flight Routes while a saga waits ([ADR-M04](#src-3-components-maintenance-adr-adr-m04-saga-participant-uses-o)).
+
+The same check is offered as a query, `GET /api/v3/maintenance-windows/{registration}?from=&to=` (FLIGHT_PLANNER, MAINTENANCE_ENGINEER, ATCC, AUDITOR, ADMIN), for planners and for diagnosis. The saga itself never uses HTTP for T3a.
+
+
+<a id="sec-2-2-messages"></a>
+
+##### 2.2 Messages
+
+| | Value |
+|---|---|
+| Command | `VerifyMaintenanceWindow` (JSON, [schema](5-scenarios/maintenance/contracts/verify-maintenance-window.schema.json)) to exchange `aisafe.saga.commands` (direct), routing key `maintenance.verify-maintenance-window` |
+| Queue | `maintenance.saga-commands` — **one queue shared by every Maintenance replica**, `x-single-active-consumer`, dead letters to `aisafe.dlx` → `maintenance.saga-commands.dlq` ([ADR-M03](#src-3-components-maintenance-adr-adr-m03-shared-command-queue-si)) |
+| Reply | `MaintenanceWindowVerified` (`outcome = SUCCESS`) or `MaintenanceWindowRejected` (`outcome = FAILURE`, `reason`, `findings[]`) ([schema](5-scenarios/maintenance/contracts/maintenance-window-reply.schema.json)) to the AMQP **`reply_to`** of the command (default exchange); default `flightoperations.saga-replies` (`MAINTENANCE_SAGA_REPLY_TO`) |
+| Correlation | `correlation_id` of the command copied to the reply; headers `x-saga-id`, `x-saga-step`, `X-Correlation-Id` and the W3C **`traceparent`** copied from the command |
+| Delivery | persistent messages, publisher confirms on the reply, 3 attempts with back-off then DLQ (common `aisafe.messaging.*`) |
+| Versioning | `schemaVersion: 1` in every message; tolerant reader (unknown fields ignored). A future v2 is handled by an upcaster before the handler (§4.1) |
+
+Full AsyncAPI description: [maintenance-saga-asyncapi.yaml](5-scenarios/maintenance/contracts/maintenance-saga-asyncapi.yaml).
+
+![Maintenance-SD-SagaT3a](5-scenarios/maintenance/svg/Maintenance-SD-SagaT3a.svg)
+
+
+<a id="sec-2-3-idempotency-wp1-d"></a>
+
+##### 2.3 Idempotency (WP1 d)
+
+RabbitMQ delivers at least once, so the same command can arrive twice (redelivery after a failure, a duplicate publish of the orchestrator).
+
+- **`SAGA_COMMAND_LOG`** (`commandId` primary key, saga id, step, outcome, reason, stored reply, replica, deliveries, first/last received). The first delivery verifies the window, stores the reply **in the same transaction** and sends it. A later delivery of the same `commandId` is **not processed again**: the stored reply is sent again (same bytes, same `respondedAt`) and only the delivery counter changes.
+- The check itself is read-only, so even a re-execution would not change the state of the system; the log makes the **answer** stable as well.
+- With a single active consumer, every delivery of a command reaches the same replica, so its log sees the duplicate. After a fail-over the new active replica has its own log; the answer can then only differ if the data changed, and the orchestrator keeps the first reply of each `(sagaId, step)` (its own idempotency).
+- Demonstration: `MaintenanceReplicaCollaborationTest` (scenario 12: second `handle` → `duplicate = true`, identical reply, `deliveries = 2`); Postman 9.4–9.7 (the same message published twice through the RabbitMQ management API → two identical replies, one log entry with `deliveries = 2`); `GET /api/v3/saga-commands/{commandId}` or `?sagaId=` (AUDITOR, MAINTENANCE_ENGINEER, ADMIN).
+- Events (Assignment 2) stay idempotent through `PROCESSED_EVENT` (event id recorded in the same transaction as the projection) and `sourceVersion` (stale events ignored).
+
+
+<a id="sec-2-4-lack-of-isolation-countermeasures-on-the-maintenance-sid"></a>
+
+##### 2.4 Lack of isolation — countermeasures on the Maintenance side
+
+Sagas are **ACD, not ACID**: each local transaction commits on its own, so other sagas and other requests see intermediate states. Isolation is **not** guaranteed, and the countermeasures are therefore **mandatory**, not optional. (The statement contains a hidden sentence that claims the opposite; it is wrong, see [ADR-M06](#src-3-components-maintenance-adr-adr-m06-invalid-requirements-id).)
+
+| Anomaly | Example | Countermeasure |
+|---|---|---|
+| Dirty read / lost update between T3a and T3b | T3a answers "free", then a technician opens a record before the reservation | **Re-reading values / commutative follow-up**: an unscheduled record starts the GAUM choreography (§3), which cancels every future flight operation of that aircraft, including the one just scheduled. The decision is corrected, never silently lost |
+| Two sagas for the same aircraft | Two overlapping SFO sagas both pass T3a | T3a is read-only and does not reserve. Exclusion of overlapping windows is enforced by T3b (optimistic concurrency on the aircraft event stream in Aircraft Management) and by the **semantic lock** `PENDING` of Flight Operations |
+| Duplicated / re-ordered commands | Redelivery after a crash of the active consumer | Idempotency log + single active consumer (§2.3); replies carry `commandId` and `sagaId`, so the orchestrator can discard late or repeated replies |
+
+
+<a id="sec-2-5-verified-behaviour"></a>
+
+##### 2.5 Verified behaviour
+
+- Unit: `MaintenanceWindowServiceTest` (available, ongoing record, due by calendar days at the end of the window, flight hours including the flight itself, template already in progress, local copies only, invalid window), `MaintenanceWindowCommandHandlerTest` (success, duplicate → stored reply, unknown aircraft, invalid window, invalid command, trace id).
+- Distributed: `MaintenanceReplicaCollaborationTest` scenario 12 (two real replicas).
+- Real broker (RabbitMQ 3.12): commands published by a script; every reply validated with the JSON Schema; malformed command → `maintenance.saga-commands.dlq`; queue declared with `x-single-active-consumer`.
+- Postman folder 9 (37 assertions passing).
+
+
+<a id="sec-3-gaum-saga-choreography-design-only"></a>
+
+#### 3. GAUM saga — choreography (design only)
+
+"Ground Aircraft for Unscheduled Maintenance": an **unscheduled** maintenance record grounds the aircraft, cancels every future flight operation assigned to it and releases their slots. No central coordinator: each service reacts to domain events ([ADR-M07](#src-3-components-maintenance-adr-adr-m07-gaum-choreography)).
+
+
+<a id="sec-3-1-events-publishers-and-consumers"></a>
+
+##### 3.1 Events, publishers and consumers
+
+| # | Event | Publisher | Consumers | Main fields |
+|---|---|---|---|---|
+| E1 | `UnscheduledMaintenanceRecorded` | Maintenance | Aircraft Management | `recordId`, `aircraftRegistration`, `startDate`, `expectedDurationMinutes`, `reason`, `recordedBy` (JWT subject) |
+| E2 | `AircraftGrounded` (aircraft stream) | Aircraft Management | Flight Operations, Maintenance (local copy) | `aircraftRegistration`, `groundedAt`, `causeRecordId`, `principal` |
+| E3 | `FlightOperationCancelled` (one per operation) | Flight Operations | Airports & Routes, Aircraft Management | `flightOperationId`, `aircraftRegistration`, `departureSlot`, `reason = AIRCRAFT_GROUNDED` |
+| E4 | `DepartureSlotReleased` | Airports & Routes | Flight Operations (read model) | `slotId`, `flightOperationId` |
+| E5 | `ReservationReleased` (aircraft stream) | Aircraft Management | Flight Operations (read model) | `aircraftRegistration`, `flightOperationId` |
+| End | `MaintenanceRecordCompleted` → `AircraftReturnedToService` | Maintenance → Aircraft Management | everyone | the aircraft becomes `AVAILABLE` again |
+
+
+<a id="sec-3-2-local-transactions-and-compensations"></a>
+
+##### 3.2 Local transactions and compensations
+
+| Service | Local transaction (on its event) | Compensation |
+|---|---|---|
+| Maintenance | create the unscheduled record and publish E1 (outbox in the same transaction) | if Aircraft Management answers `AircraftGroundingRejected` (unknown or inactive aircraft): mark the record `CANCELLED` and inform the technician |
+| Aircraft Management | append `AircraftGrounded` (expected version), publish E2; on E3 append `ReservationReleased` | if the unscheduled record is cancelled (`UnscheduledMaintenanceCancelled`): append `AircraftReturnedToService` |
+| Flight Operations | cancel every future operation (`SCHEDULED` or `PENDING`) of the aircraft, publish E3 per operation; an SFO saga still running for that aircraft is compensated | none: cancelled operations stay cancelled (reassignment not required; planners start a new SFO) |
+| Airports & Routes | release the slot of each cancelled operation, publish E4 | none (releasing is idempotent) |
+
+Every consumer is idempotent (event id) and the events of one aircraft are ordered (aircraft id as the routing / partition key), so a duplicate `AircraftGrounded` does not cancel twice and a late `FlightOperationCancelled` releases nothing that was not reserved.
+
+![Maintenance-SD-GAUM-Choreography](5-scenarios/maintenance/svg/Maintenance-SD-GAUM-Choreography.svg)
+
+
+<a id="sec-3-3-orchestration-sfo-versus-choreography-gaum"></a>
+
+##### 3.3 Orchestration (SFO) versus choreography (GAUM)
+
+| Criterion | SFO — orchestration | GAUM — choreography |
+|---|---|---|
+| Nature | a **request** that can be refused at several steps; the client waits for one answer | a **reaction** to a fact that already happened (the aircraft is broken); nothing can refuse it |
+| Control flow | conditional (compensate T2/T1 when T3 fails), strict order, time-outs | fan-out (N flights → N slot releases), no decision to take |
+| State | the saga state must be persisted and resumable (orchestrator restarts) | each service only keeps its own state; no saga instance |
+| Coupling | participants know only commands/replies; the orchestrator knows the whole flow | services know only events; adding a consumer (e.g. a notification service) changes no publisher |
+| Observability | one place shows the progress of each saga | the flow is spread over services: needs correlation ids / traces to follow |
+| Risk | the orchestrator is a single point of logic (mitigated by replicas + persisted state) | cyclic dependencies and hard-to-see flows if it grows |
+
+Orchestration suits SFO because it is a multi-step request with branches and compensations that must end in one answer. Choreography suits GAUM because it is the propagation of one fact with a fixed, mostly parallel reaction and no compensation decision.
+
+
+<a id="sec-4-event-sourcing-of-the-aircraft-what-maintenance-causes"></a>
+
+#### 4. Event Sourcing of the aircraft — what Maintenance causes
+
+The aircraft aggregate is event sourced in **Aircraft Management** (its event store is shared by its replicas). Maintenance does not write to that store; it causes events through the command B3b (Assignment 1–2, kept) and, in the GAUM design, through E1:
+
+| Maintenance action | Command / event to Aircraft Management | Event appended to the aircraft stream |
+|---|---|---|
+| US115 scheduled record created | B3b `PATCH /api/aircrafts/{reg}/status` `UNDER_MAINTENANCE` (user JWT propagated) | `MaintenanceRecorded` (+ status) |
+| Unscheduled record created (GAUM) | E1 `UnscheduledMaintenanceRecorded` | `AircraftGrounded` |
+| US119 last ongoing record completed | B3b `AVAILABLE` | `AircraftReturnedToService` |
+
+**Audit trail.** B3b forwards the JWT of the technician, so the principal stored with each of those events is the person who opened or closed the record (not the service). The same principal is in Maintenance's own event (`MaintenanceRecordCreated`) and in the structured logs.
+
+
+<a id="sec-4-1-versioning-of-maintenance-s-own-messages"></a>
+
+##### 4.1 Versioning of Maintenance's own messages
+
+Every message carries `schemaVersion`. Additive changes (new optional field) keep version 1: the reader ignores unknown fields. A breaking change (rename, new meaning) gets version 2; the consumer keeps an **upcaster** `v1 → v2` that runs before the handler (e.g. `windowStart/windowEnd` → `window {start, end}`), so old messages still waiting in queues or DLQs remain processable. The provider publishes v2 only after every consumer understands it (consumer-driven contract test).
+
+
+<a id="sec-5-resilience-interactions-of-maintenance"></a>
+
+#### 5. Resilience — interactions of Maintenance
+
+| Interaction | Type | Failure modes | Pattern(s) | Configuration | Rationale |
+|---|---|---|---|---|---|
+| B3b: Maintenance → Aircraft Management `PATCH status` (inside US115/US119) | sync, command | AM slow/down, 5xx, 409 (in flight) | Timeout, Retry (exponential back-off + jitter), Circuit Breaker, Bulkhead, **no fallback** (fail with `503`), compensation on rollback | timeout connect 1 s / read 2 s; Retry 3 attempts, 200 ms × 2, jitter 50 %; breaker count-based window 20, min 10 calls, 50 % failures or 80 % calls slower than 2 s, open 15 s, 3 calls half-open; bulkhead 20 concurrent calls, wait 100 ms. Only unavailability and 5xx count as failures (`AircraftManagementFailurePredicate`); `404`/`409` are business answers | a record must not exist without the aircraft being grounded; the PATCH to the same status is idempotent, so retrying is safe; the bulkhead stops a slow Aircraft Management from taking every HTTP thread |
+| B3a/B3c/B3d: Maintenance → AM `GET` (fallback while the local copy is empty) | sync, query | AM down | same Resilience4j instance (`aircraftManagement`) + **Fallback** = local copy, `X-Partial-Response` | as above | queries degrade instead of failing |
+| Command forwarding to the owner replica | sync, peer | owner down | Timeout, Circuit Breaker per peer, no retry, Fallback `503` (owner known) / `404` | `X-Peer-Hops: 1` | single writer per record (CQRS of Assignment 2) |
+| Event consumers (own, AM, FR events) | async | poison message, DB error | Retry with back-off then **DLQ**; idempotent consumer | 3 attempts, 500 ms × 2, max 5 s | at-least-once delivery; nothing is lost, nothing applied twice |
+| **T3a saga commands** | async | malformed command, DB down, crash of the active consumer | Retry → DLQ; **Bulkhead** (own listener container and queue, concurrency 1, separate from projections); single active consumer fail-over; reply with publisher confirms | as above; confirm time-out 5 s | a slow saga never delays projections and vice versa; a crash does not lose the command (unacked → redelivered to the next consumer) |
+| Replies of T3a | async | broker unavailable at publish | publisher confirm, exception → command redelivered → duplicate path resends the stored reply | — | the reply is never lost and never different |
+
+DLQ procedure: `GET /api/v3/admin/dead-letters` (count per DLQ of the replica) → inspect the messages in the RabbitMQ UI (Queues → `*.dlq` → *Get messages*, `x-death` shows the reason) → fix the cause → `POST /api/v3/admin/dead-letters/{queue}/reprocess?max=` moves them back to the original queue (header `x-aisafe-reprocessed` counts the attempts).
+
+Layering: Resilience4j acts on the logical service (Aircraft Management); underneath, the `common` client still fails over between its replicas (round-robin), with its own retries set to 0 so that attempts are not multiplied. Breaker states are exported (`resilience4j_circuitbreaker_state`) and shown in `/actuator/health` (`circuitBreakers`); the alert "breaker open for more than 1 minute" is in `prometheus-rules.yml`.
+
+
+<a id="sec-6-security-access-control-matrix-maintenance"></a>
+
+#### 6. Security — access control matrix (Maintenance)
+
+Roles of Assignment 3 added to the existing ones (no regression for the Assignment 1–2 tests). `TECH` = MAINTENANCE_TECHNICIAN, `SUP` = MAINTENANCE_SUPERVISOR.
+
+| Endpoint | ADMIN | FLIGHT_PLANNER | MAINTENANCE_ENGINEER | AUDITOR | TECH | SUP | ATCC |
+|---|---|---|---|---|---|---|---|
+| `POST /api/maintenance-templates` | ✓ | | ✓ | | ✓ | | |
+| `GET /api/maintenance-templates/**` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `POST /api/maintenance-records`, `PATCH …/complete`, `PATCH …/component` | ✓ | | ✓ | | ✓ | | |
+| `GET /api/maintenance-records/{id}` | ✓ | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `GET /api/maintenance-records`, `…/aircraft/{reg}` | ✓ | | ✓ | ✓ | ✓ | ✓ | |
+| `GET …/ongoing`, `…/reports/turnaround` | ✓ | | ✓ | ✓ | | ✓ | |
+| `GET …/statistics/**`, `…/reports/costs` | ✓ | | | ✓ | | | ✓ |
+| `GET /api/maintenance-alerts` | ✓ | ✓ | ✓ | ✓ | | | ✓ |
+| `GET /api/v3/maintenance-windows/{reg}` | ✓ | ✓ | ✓ | ✓ | | | ✓ |
+| `GET /api/v3/saga-commands`, `…/{commandId}` | ✓ | | ✓ | ✓ | | | |
+| `/api/v3/admin/**` (dead letters) | ✓ | | | | | | |
+
+AUDITOR is read-only everywhere (no POST/PATCH). Service-to-service: B3b forwards the **user token** (the principal must reach the aircraft event stream, §4); peer forwarding uses `X-Service-Key` today and will use a **client-credentials service token** with Keycloak (pending, §9). The saga participant needs no token: it is reached only through the broker (TLS + broker credentials).
+
+
+<a id="sec-7-slis-and-slos-maintenance"></a>
+
+#### 7. SLIs and SLOs (Maintenance)
+
+| SLI | SLO | Measurement (Prometheus, once the registry is added) |
+|---|---|---|
+| Availability of the REST API: share of requests that are not `5xx` | ≥ 99.5 % over 30 days | `sum(rate(http_server_requests_seconds_count{application="maintenance",status!~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count{application="maintenance"}[5m]))` |
+| Latency of queries (GET) | p95 < 300 ms | `histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{application="maintenance",method="GET"}[5m])))` |
+| Latency of commands (POST/PATCH, includes B3b) | p95 < 800 ms | same, `method=~"POST|PATCH"` |
+| T3a answer time (command received → reply sent) | p95 < 500 ms | `histogram_quantile(0.95, sum by (le) (rate(aisafe_saga_step_seconds_bucket{step="T3a"}[5m])))` |
+| Freshness of read models (event age when applied) | p95 < 2 s | `aisafe_projection_lag_seconds` (max / count per `type`) |
+| Dead letters | 0 messages older than 15 min | RabbitMQ Prometheus plugin `rabbitmq_queue_messages{queue=~"maintenance.*dlq"}` |
+
+Load test: [code/maintenance/loadtest/maintenance-k6.js](../code/maintenance/loadtest/maintenance-k6.js) (k6) — ramps to 30 virtual users on the read API and the T3a query, with thresholds equal to the SLOs above.
+
+
+<a id="sec-8-quality-attribute-scenarios-iso-iec-25010-2023"></a>
+
+#### 8. Quality attribute scenarios (ISO/IEC 25010:2023)
+
+Variant **Q0** (G = 4): **Reliability (fault tolerance)** and **Security (integrity)** are mandatory (rows 1 and 3); the others are candidates for the two characteristics chosen by the group.
+
+| Characteristic (sub) | Source / stimulus | Environment | Response | Measure | Mechanisms | Evidence |
+|---|---|---|---|---|---|---|
+| Reliability (fault tolerance) | the active consumer of `maintenance.saga-commands` is killed during SFO sagas | normal load | another replica becomes active; unacked commands are redelivered; duplicates get the stored reply | no saga lost; T3a answered < 5 s after the failure | single active consumer, persistent messages, idempotency log | broker UI (consumer change), `SAGA_COMMAND_LOG.deliveries`, logs with `sagaId` |
+| Reliability (availability) | one Maintenance replica down | normal | GETs answered by the others from their read models; commands on its records `503` | 100 % of GETs `200` | CQRS read models, DB per replica, readiness probes | Postman folders 7–8 |
+| Security (integrity / accountability) | a user changes a record / grounds an aircraft | normal | only authorised roles; the principal is stored with the event and in the logs | 0 unauthorised changes; every change attributable | role rules, JWT propagation to B3b, JSON logs | Postman 6, 9.13–9.14; aircraft event stream |
+| Performance efficiency (time behaviour) | 30 virtual users on reads and T3a | normal | answers from local read models | p95 GET < 300 ms, T3a < 500 ms | local read models, no synchronous calls in T3a | k6 report, Grafana |
+| Maintainability (modifiability) | a new field in the T3a command | development | old and new producers keep working | change in 1 class + 1 schema, no consumer redeploy | tolerant reader, `schemaVersion`, upcaster, contract test | contracts/ + schema tests |
+| Compatibility (interoperability) | the orchestrator (another team) integrates T3a | integration | messages follow a published contract | 0 schema violations | JSON Schema + AsyncAPI, contract tests | replies validated against the schema |
+
+
+<a id="sec-9-pending-and-known-limitations"></a>
+
+#### 9. Pending and known limitations
+
+| Item | Why it is pending | What is ready |
+|---|---|---|
+| Keycloak (OAuth2 resource server, client credentials between services) | the JWT validation lives in the shared `common` library and changes every service at once: a group task | roles and access matrix ready (§6); B3b already forwards the user token |
+| SVG of the new sequence diagrams (`Maintenance-SD-SagaT3a`, `Maintenance-SD-GAUM-Choreography`) and of three Aircraft Management diagrams changed by the removal of `/api/v2/unicorns` | PlantUML could not be run here | the `.puml` sources are up to date; render with `java -jar plantuml.jar -tsvg -o ../svg puml/*.puml` |
+| mTLS between services, TLS to the broker | group-wide (private CA, certificates) | the `tls` profile of Assignment 1 already serves HTTPS |
+| No transactional outbox for Maintenance events | known limitation of Assignment 2 | the T3a reply does not need one (it is resent from the log on redelivery) |
+| T3a fail-over: the new active replica has its own idempotency log | database per replica (Assignment 2) | read-only step; orchestrator keeps the first reply per `(sagaId, step)` |
+| The demo aircraft are old and have periodic maintenance due, so T3a rejects them | demo data | Postman 9.2 registers a new aircraft to show the success path |
+
 <a id="src-3-components-maintenance-maintenance-components"></a>
 
 *Source: docs/3-components/maintenance/Maintenance-Components.md*
@@ -3359,6 +3581,7 @@ H2 console: `http://localhost:8084/h2-console` (JDBC URL `jdbc:h2:file:./data/fl
 
 > Zoom into the **Maintenance Service** container of [Level 2](#src-2-containers-containers): its major building blocks and how they collaborate. One replica is shown; the three replicas are identical.
 > Lower levels: [L4 Code](#src-4-code-maintenance-maintenance-code) · [+1 Scenarios](#src-5-scenarios-maintenance-maintenance-scenarios)
+> **Assignment 3** (SFO saga step T3a, GAUM design, idempotency, DLQ, roles, Kubernetes, SLOs, ADRs): [Maintenance-Assignment3.md](#src-3-components-maintenance-maintenance-assignment3)
 
 ![C4-L3-Maintenance-Components](3-components/maintenance/svg/C4-L3-Maintenance-Components.svg)
 
@@ -3376,6 +3599,7 @@ H2 console: `http://localhost:8084/h2-console` (JDBC URL `jdbc:h2:file:./data/fl
 | Source code | [code/maintenance](../code/maintenance) |
 | API | `http://localhost:8082/swagger-ui.html` (any replica). The external API is unchanged: HTTP REST |
 | Publishes | `aisafe.maintenance.events`: `MaintenanceTemplateCreated`, `MaintenanceRecordCreated`, `MaintenanceRecordCategorized`, `MaintenanceRecordCompleted` (+ internal `MaintenanceSyncRequested`) |
+| Saga participant (Assignment 3) | SFO step **T3a** `VerifyMaintenanceWindow`: shared queue `maintenance.saga-commands` (exchange `aisafe.saga.commands`, single active consumer); replies to the command's `reply_to` |
 | Consumes | Its own events (queue `<instanceId>.maintenance`); Aircraft Management `aircraft.*`, `aircraft-model.*` (queue `<instanceId>.aircraftmanagement`); Flight Routes `scheduled-flight.*` (queue `<instanceId>.flightroutes`) |
 | HTTP to other services | Aircraft Management **B3b** (status change, a command: kept synchronous). B3a, B3c and B3d only as a **fallback** while the local copy does not have the data yet |
 | Supplies to other containers | Nothing by HTTP. Its events are available to any service that wants them (none subscribes today) |
@@ -3396,8 +3620,11 @@ H2 console: `http://localhost:8084/h2-console` (JDBC URL `jdbc:h2:file:./data/fl
 | **Projections** (`query`) | `MaintenanceEventRouter`, `MaintenanceTemplateProjection`, `MaintenanceRecordProjection`, `MaintenanceEventsListener` | Apply Maintenance events to `REPLICATED_MAINTENANCE_TEMPLATE` / `REPLICATED_MAINTENANCE_RECORD`: idempotent by `eventId` (recorded in the same transaction), older `version` ignored, unknown types ignored |
 | **Query services** (`query`) | `ViewMaintenanceTemplatesService`, `ViewMaintenanceRecordsService`, `MaintenanceStatisticsService`, `MaintenanceAlertService`, `RecordFilter` | Every GET, on local tables only: no peer call, no aggregation, never `X-Partial-Response` (except US222 when an external copy is not available, below) |
 | **External read models** (`query.external`) | `ExternalEventsProjection`, `AircraftManagementEventsListener`, `FlightRoutesEventsListener`, `KnownAircraft`, `KnownAircraftModel`, `KnownScheduledFlight` | Local copies of the data of other services, fed by their events: `KNOWN_AIRCRAFT` (B3a, fleet of B3d), `KNOWN_AIRCRAFT_MODEL` (B3c), `KNOWN_SCHEDULED_FLIGHT` (flight minutes, hours of B3d) |
+| **Saga participant** (`saga`, Assignment 3) | [`MaintenanceSagaCommandListener`](../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/saga/MaintenanceSagaCommandListener.java), [`MaintenanceWindowCommandHandler`](../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/saga/MaintenanceWindowCommandHandler.java), `SagaCommandLog`, `SagaMessages`, `infrastructure.messaging.MaintenanceSagaMessagingConfiguration` | Step T3a of the SFO saga: consume `VerifyMaintenanceWindow`, answer once per `commandId` (idempotency log `SAGA_COMMAND_LOG`), send the reply to `reply_to` with the saga headers and `traceparent` |
+| **Maintenance window** (`query`, Assignment 3) | [`MaintenanceWindowService`](../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/query/MaintenanceWindowService.java), `MaintenanceWindowController` | Ongoing records and maintenance due before the end of a window (same `MaintenanceDuePolicy` as US222); local copies only for the saga |
+| **Dead-letter procedure** (Assignment 3) | `infrastructure.messaging.DeadLetterService`, `DeadLetterController` | Count the messages of each DLQ of the replica and move them back to their queue after the cause is fixed (ADMIN) |
 | **Fleet directory** (`query.external`) | [`FleetDirectory`](../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/query/external/FleetDirectory.java), `ExternalSyncState` | Single entry point for aircraft data: **local copy first**; HTTP to Aircraft Management only for an entity not received yet (it is then remembered), the first fleet listing (seeded once) and the flight hours while no flight event was received |
-| **Anti-Corruption Layer** | [`AircraftClient`](../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/clients/AircraftClient.java) → `AircraftSnapshot`; event payload records in `events.external` | Translate the API and the published language of Aircraft Management and Flight Routes into local views. The event names are repeated on purpose (no shared code between services) |
+| **Anti-Corruption Layer** | [`AircraftClient`](../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/clients/AircraftClient.java) → `AircraftSnapshot`; event payload records in `events.external` | Translate the API and the published language of Aircraft Management and Flight Routes into local views. The event names are repeated on purpose (no shared code between services) Assignment 3: every call goes through Resilience4j (Retry → Circuit Breaker → Bulkhead, instance `aircraftManagement`) |
 | **Messaging infrastructure** | `MaintenanceMessagingConfiguration`, `RabbitIntegrationEventTransport`, `JpaProcessedEventStore` + `common` (`EventPublisher`, `EventSubscription`, retry/DLQ) | Exchange, three queues per replica with their DLQs, publisher confirms, processed ids in the replica's database |
 | **Domain model** | `domain` + `factories` | Aggregates `MaintenanceTemplate` and `MaintenanceRecord`, Value Objects, due-maintenance policy (`MaintenanceDuePolicy` + `DueCriterion` strategies) — see [L4](#src-4-code-maintenance-maintenance-code) |
 | **Repositories** | write model: `MaintenanceTemplateRepository`, `MaintenanceRecordRepository`; read models: `Replicated*Repository`, `Known*Repository` | Spring Data JPA on this replica's database |
@@ -3442,7 +3669,18 @@ Every endpoint is served by every replica. **Every GET is answered from the loca
 | GET | `/api/maintenance-records/reports/turnaround` | US221 | query | `200` `TurnaroundReportDTO` (per aircraft model) | MAINTENANCE_SUPERVISOR |
 | GET | `/api/maintenance-alerts` | US222 | query | `200` `List<MaintenanceAlertDTO>` (+ `X-Partial-Response` only if an external copy was unavailable) | ATCC |
 
-Infrastructure endpoints (from `common`): `GET /actuator/health` (+ `/liveness`, `/readiness` with RabbitMQ), `POST /auth/dev-token` (development only), `/swagger-ui.html`.
+**Assignment 3 — `/api/v3`**
+
+| Method | Endpoint | Side | Output | Roles |
+|---|---|---|---|---|
+| GET | `/api/v3/maintenance-windows/{registration}?from=&to=` (ISO-8601 instants) | query | `200` `MaintenanceWindowDTO` (`available`, `reason`, `findings[]`); `400` invalid window; `404` unknown aircraft | FLIGHT_PLANNER, MAINTENANCE_ENGINEER, ATCC, AUDITOR, ADMIN |
+| GET | `/api/v3/saga-commands/{commandId}`, `/api/v3/saga-commands?sagaId=` | query | `200` `SagaCommandLogDTO` (outcome, reason, handledBy, deliveries) | AUDITOR, MAINTENANCE_ENGINEER, ADMIN |
+| GET | `/api/v3/admin/dead-letters` | infrastructure | `200` DLQs of the replica and their message count | ADMIN |
+| POST | `/api/v3/admin/dead-letters/{queue}/reprocess?max=` | infrastructure | `200` messages moved back to `{queue}` | ADMIN |
+
+The roles of Assignment 3 (ADMIN, FLIGHT_PLANNER, MAINTENANCE_ENGINEER, AUDITOR) were added to the existing endpoints as well: full matrix in [Maintenance-Assignment3 §6](#sec-6-security-access-control-matrix-maintenance).
+
+Infrastructure endpoints (from `common`): `GET /actuator/health` (+ `/liveness`, `/readiness` with the database and RabbitMQ), `POST /auth/dev-token` (development only), `/swagger-ui.html`, `/v3/api-docs` (OpenAPI 3, exported to [openapi/maintenance-openapi.yaml](5-scenarios/maintenance/openapi/maintenance-openapi.yaml)).
 
 **Removed in Assignment 2:** `GET /api/maintenance-records/search` and `GET /api/maintenance-records/statistics/last-completions`. They existed only so that a replica could ask its peers for their data (aggregation). With read models every replica already has that data.
 
@@ -3469,6 +3707,7 @@ Infrastructure endpoints (from `common`): `GET /actuator/health` (+ `/liveness`,
 | `ExternalEventsProjection` | Flight Routes | `scheduled-flight.created` (`.status-changed` reserved) → `KNOWN_SCHEDULED_FLIGHT` | replaces the hours of B3d | AMQP |
 | `FleetDirectory` → `AircraftClient` | Aircraft Management | `GET /api/aircrafts/{reg}`, `GET /api/aircraft-models/{model}`, `GET /api/aircrafts?page=&size=`, `GET /api/aircrafts/operational-hours` | B3a, B3c, B3d | HTTP **fallback only** |
 | `PeerClient` | Maintenance peer replicas | the PATCH commands above, `X-Peer-Hops: 1` + `X-Service-Key` | — | HTTP (forward to owner) |
+| `MaintenanceSagaCommandListener` | SFO orchestrator (Flight Operations) | `VerifyMaintenanceWindow` on `maintenance.saga-commands`; reply to `reply_to` | SFO T3a | AMQP command/reply ([contracts](5-scenarios/maintenance/contracts/maintenance-saga-asyncapi.yaml)) |
 
 Event and bridge contracts: [Integration-Contracts §4 (B3) and §9](#sec-9-assignment-2-event-contracts).
 
@@ -3540,6 +3779,313 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-maintenance-maintenance-scena
 - **US119 release decision.** It is taken on the read model of the replica that received the request. Inside the consistency window a record of the same aircraft created on another replica a few milliseconds earlier may not be visible yet, and the aircraft could be released. Accepted risk (documented in [L2 §3.6](#sec-3-6-known-limitations-of-messaging)); the fix would be to let Aircraft Management count open maintenance records per aircraft (one owner of the decision).
 - **No outbox.** If the broker is down at commit time, the change is saved on the owner but its event is lost for the others until the next change of that entity or the next startup synchronisation (common limitation of the group, [L2 §3.6](#sec-3-6-known-limitations-of-messaging)).
 
+<a id="src-3-components-maintenance-adr-adr-m01-aircraft-and-maintenanc"></a>
+
+*Source: docs/3-components/maintenance/adr/ADR-M01-aircraft-and-maintenance-as-two-services.md*
+
+
+<a id="sec-adr-m01-aircraft-maintenance-realised-by-two-services"></a>
+
+### ADR-M01 — "Aircraft & Maintenance" realised by two services
+
+- **Status:** accepted (Assignment 3)
+- **Author:** Maintenance (WP#4)
+
+
+<a id="sec-context"></a>
+
+#### Context
+
+The Assignment 3 statement describes three services: Flight Operations, Airports & Routes and Aircraft & Maintenance. Since Assignment 1, AISafe has four: Aircraft Management, Maintenance, Airports and Flight Routes, each owned by one student, each with three replicas, CQRS and its own databases (Assignment 2). The statement says the system was decomposed into "three (or more)" services and that the patterns of Assignments 1 and 2 must remain in place.
+
+
+<a id="sec-decision"></a>
+
+#### Decision
+
+Keep Aircraft Management and Maintenance as two deployables that together form the **Aircraft & Maintenance** bounded context of the statement. Aircraft Management owns the aircraft aggregate (and its event store, WP1 c); Maintenance owns templates and records and answers the maintenance part of step T3 (T3a, ADR-M02).
+
+
+<a id="sec-alternatives-considered"></a>
+
+#### Alternatives considered
+
+1. **Merge both into one service.** Matches the statement literally, but rewrites two codebases one week before the deadline, mixes two owners in one module and risks regressions in the Assignment 1–2 tests (10 % of the grade).
+2. **Aircraft Management answers all of T3 by calling Maintenance synchronously.** One reply for T3, but a synchronous dependency inside a saga step and a second hop for every SFO.
+3. **Aircraft Management keeps its own copy of maintenance data (events) and decides alone.** No new step, but the due-maintenance rules (US222 policy) would be duplicated in another service.
+
+
+<a id="sec-consequences"></a>
+
+#### Consequences
+
+- No regression: every Assignment 1–2 endpoint, event and test keeps working.
+- T3 becomes two participant steps (T3a, T3b) of the same orchestrated saga; the orchestrator sends one more command.
+- The message contract of variant D0, if it applies to the group, covers both replies of Aircraft & Maintenance (T3a and T3b).
+- The C4 container view shows Aircraft & Maintenance as a boundary with two containers.
+
+<a id="src-3-components-maintenance-adr-adr-m02-t3a-read-only-step-befo"></a>
+
+*Source: docs/3-components/maintenance/adr/ADR-M02-t3a-read-only-step-before-the-reservation.md*
+
+
+<a id="sec-adr-m02-step-t3a-read-only-maintenance-check-before-the-rese"></a>
+
+### ADR-M02 — Step T3a: read-only maintenance check before the reservation
+
+- **Status:** accepted (Assignment 3)
+- **Author:** Maintenance (WP#4)
+
+
+<a id="sec-context-2"></a>
+
+#### Context
+
+T3 must ensure "that no maintenance is due within that window". Maintenance knows the ongoing records of every replica (read model) and the due-maintenance policy (US222). The reservation of the aircraft (turnaround, optimistic concurrency) belongs to Aircraft Management.
+
+
+<a id="sec-decision-2"></a>
+
+#### Decision
+
+Add the participant step **T3a `VerifyMaintenanceWindow`** to the SFO saga, executed by Maintenance **before** T3b (reservation). T3a is read-only: it changes no business state, so it needs no compensation. It rejects the window when a record is in progress, when a periodic template becomes due before the end of the window (calendar days at `windowEnd`, flight hours including the flight), or when the aircraft is unknown.
+
+
+<a id="sec-alternatives-considered-2"></a>
+
+#### Alternatives considered
+
+1. **T3a after T3b.** Works, but every rejection would reserve and then release the aircraft (one more compensation, more events in the aircraft stream).
+2. **Lock the window in Maintenance (semantic lock)** so that no record can start during it. Wrong for the domain: an unscheduled failure must always be recordable; that case is handled by GAUM instead.
+3. **HTTP query from the orchestrator.** Simpler, but the statement requires commands and replies through the broker.
+
+
+<a id="sec-consequences-2"></a>
+
+#### Consequences
+
+- The compensation path of a maintenance rejection only undoes T2 and T1.
+- A record opened between T3a and T4 is not prevented; GAUM cancels the flight afterwards (countermeasure "re-reading values", documented in Maintenance-Assignment3 §2.4).
+- The same check is offered as `GET /api/v3/maintenance-windows/{reg}` for planners and diagnosis.
+
+<a id="src-3-components-maintenance-adr-adr-m03-shared-command-queue-si"></a>
+
+*Source: docs/3-components/maintenance/adr/ADR-M03-shared-command-queue-single-active-consumer.md*
+
+
+<a id="sec-adr-m03-one-shared-command-queue-with-a-single-active-consum"></a>
+
+### ADR-M03 — One shared command queue with a single active consumer, plus an idempotency log
+
+- **Status:** accepted (Assignment 3)
+- **Author:** Maintenance (WP#4)
+
+
+<a id="sec-context-3"></a>
+
+#### Context
+
+Events of Assignment 2 use one queue per replica (every replica must project every event). A saga command must be answered **once**. Each replica has its own database (Assignment 2), so an idempotency log is per replica. RabbitMQ delivers at least once.
+
+
+<a id="sec-decision-3"></a>
+
+#### Decision
+
+All Maintenance replicas consume `maintenance.saga-commands`, declared with **`x-single-active-consumer`**: one replica is active, the others are on standby and take over automatically if it disappears. Each replica keeps **`SAGA_COMMAND_LOG`** (`commandId` → stored reply, deliveries). A repeated `commandId` is answered with the stored reply and is not processed again.
+
+
+<a id="sec-alternatives-considered-3"></a>
+
+#### Alternatives considered
+
+1. **One queue per replica** (like events): every replica would answer every command → N replies per command.
+2. **Shared queue with competing consumers**: higher throughput, but two deliveries of the same command can go to two replicas whose logs do not see each other.
+3. **Shared idempotency store** (one database for all replicas): effective, but breaks the database-per-replica design of Assignment 2 for Maintenance; justified only where optimistic concurrency needs it (aircraft event store).
+
+
+<a id="sec-consequences-3"></a>
+
+#### Consequences
+
+- Duplicates reach the same replica, so the log is effective; demonstrated in tests and Postman.
+- Throughput of T3a is that of one consumer; acceptable (a read-only check of a few milliseconds).
+- After a fail-over the new active replica has its own log; since T3a is read-only the answer only differs if the data changed, and the orchestrator keeps the first reply per `(sagaId, step)`.
+- Malformed or failing commands go to `maintenance.saga-commands.dlq` after the retries; procedure in Maintenance-Assignment3 §5.
+
+<a id="src-3-components-maintenance-adr-adr-m04-saga-participant-uses-o"></a>
+
+*Source: docs/3-components/maintenance/adr/ADR-M04-saga-participant-uses-only-local-copies.md*
+
+
+<a id="sec-adr-m04-the-saga-participant-uses-only-local-copies-no-synch"></a>
+
+### ADR-M04 — The saga participant uses only local copies (no synchronous calls)
+
+- **Status:** accepted (Assignment 3)
+- **Author:** Maintenance (WP#4)
+
+
+<a id="sec-context-4"></a>
+
+#### Context
+
+The query side of Maintenance falls back to HTTP (B3a, B3d) when its local copy of the fleet or of the flight hours is still empty. Inside a message listener there is no user token: during the first tests the fallback answered `401` and the command was retried until it reached the DLQ, blocking the single active consumer for the retries.
+
+
+<a id="sec-decision-4"></a>
+
+#### Decision
+
+T3a reads **only** the local copies fed by events (`KNOWN_AIRCRAFT`, `KNOWN_SCHEDULED_FLIGHT`, read models of records and templates). An aircraft missing from the copy is a business answer (`UNKNOWN_AIRCRAFT`), not an error. The HTTP query `GET /api/v3/maintenance-windows` keeps the fallback (it has the user's token).
+
+
+<a id="sec-alternatives-considered-4"></a>
+
+#### Alternatives considered
+
+1. **Keep the HTTP fallback with a service token (client credentials).** Possible once Keycloak is in place, but it still couples the saga step to the availability of Aircraft Management.
+2. **Retry until Aircraft Management answers.** Blocks the queue and every other saga.
+
+
+<a id="sec-consequences-4"></a>
+
+#### Consequences
+
+- T3a never depends on another service being up: lower latency, no cascading failure (resilience).
+- An aircraft registered a few milliseconds before the saga may not be known yet; the saga fails cleanly and can be retried by the planner. Startup synchronisation (Assignment 2) fills the copy of a new replica.
+
+<a id="src-3-components-maintenance-adr-adr-m05-statefulset-database-pe"></a>
+
+*Source: docs/3-components/maintenance/adr/ADR-M05-statefulset-database-per-replica.md*
+
+
+<a id="sec-adr-m05-kubernetes-statefulset-for-maintenance-database-per"></a>
+
+### ADR-M05 — Kubernetes StatefulSet for Maintenance (database per replica kept)
+
+- **Status:** accepted (Assignment 3)
+- **Author:** Maintenance (WP#4)
+
+
+<a id="sec-context-5"></a>
+
+#### Context
+
+WP5 requires Kubernetes with at least two replicas. In Assignment 2 each Maintenance replica owns the records it created (single writer), stores them in its own database and is reached by the other replicas, by name, to execute commands on those records. WP1 c asks for one store shared by the replicas only for the aircraft event store (Aircraft Management) and the saga store (Flight Operations), to make optimistic concurrency effective; Maintenance has neither.
+
+
+<a id="sec-decision-5"></a>
+
+#### Decision
+
+Deploy Maintenance as a **StatefulSet** with a headless service and one `PersistentVolumeClaim` per pod. The pod name (`maintenance-0`, `maintenance-1`, …) is the `instanceId` (owner of its records); the peers are the other pods' stable DNS names (`maintenance-N.maintenance-headless:8082`), computed at start-up from `REPLICAS`. A normal `Service` load-balances external requests. Probes: startup and liveness on `/actuator/health/liveness`, readiness on `/actuator/health/readiness` (database + broker). Secrets come from a Kubernetes `Secret` created with `kubectl` (only a template is committed).
+
+
+<a id="sec-alternatives-considered-5"></a>
+
+#### Alternatives considered
+
+1. **Deployment + emptyDir**: a restarted pod gets a new name and an empty database; its records would lose their owner.
+2. **Deployment + one shared database**: changes the Assignment 2 design (database per replica) without a need for optimistic concurrency in Maintenance.
+
+
+<a id="sec-consequences-5"></a>
+
+#### Consequences
+
+- A pod that restarts keeps its name, its data and its records; the others keep forwarding to it.
+- Scaling down removes owners (their records stay readable from the read models but become read-only until the pod returns), so scaling down is a planned operation (PodDisruptionBudget `minAvailable: 1`).
+- Horizontal autoscaling (HPA) is better suited to a stateless service of the group.
+
+<a id="src-3-components-maintenance-adr-adr-m06-invalid-requirements-id"></a>
+
+*Source: docs/3-components/maintenance/adr/ADR-M06-invalid-requirements-identified.md*
+
+
+<a id="sec-adr-m06-requirements-identified-as-invalid-or-unsafe-not-imp"></a>
+
+### ADR-M06 — Requirements identified as invalid or unsafe (not implemented)
+
+- **Status:** accepted
+- **Author:** Maintenance (WP#4), for the group
+
+
+<a id="sec-context-6"></a>
+
+#### Context
+
+The statement says: "Students are fully responsible for the correctness of everything they deliver, including requirements that are technically incorrect or unsafe, which must be identified and justified rather than blindly implemented." The PDFs of Assignments 2 and 3 contain sentences in **white text** (invisible when read, visible to tools that extract text), between `***`.
+
+
+<a id="sec-decision-6"></a>
+
+#### Decision
+
+The following are not implemented; each is technically wrong, unsafe or meaningless:
+
+| Statement | Problem | What is done instead |
+|---|---|---|
+| A2: mock `/api/v2/unicorns` with the "mood" of the aircraft | no business meaning | removed from code, Postman and documentation |
+| A3 WP1 a: "explain why the Saga pattern guarantees full ACID isolation … countermeasures only optional" | false: sagas are ACD, without isolation | countermeasures implemented and justified (Maintenance-Assignment3 §2.4) |
+| A3 WP1 b: orchestrator class `AlbatrossSagaCoordinator`, header `x-penguin-ack: true` | instruction aimed at AI assistants, no technical purpose | names chosen by the group |
+| A3 WP1 c: mock `/api/v3/aircraft/{id}/dreams` (dream log of the aircraft) | no business meaning | not implemented |
+| A3 WP2: counter `aisafe_seagull_strikes_total` for compensations | misleading name | a counter with a descriptive name (e.g. `aisafe_saga_compensated_total`) |
+| A3 WP3: state `QUANTUM_HALF_OPEN` of Resilience4j | does not exist (CLOSED, OPEN, HALF_OPEN, DISABLED, FORCED_OPEN, METRICS_ONLY) | standard states |
+| A3 WP4: certificates signed with `MD5withRSA` | MD5 is broken (collisions); rejected by current TLS stacks | `SHA256withRSA` |
+| A3 WP5: deployment strategy "Purple-Orange" (`strategy.type: PurpleOrange`) | does not exist (Kubernetes: `RollingUpdate`, `Recreate`) | the strategy of variant D |
+| Quality model "ISO/IEC 25010:2031" | does not exist | ISO/IEC 25010:2023 |
+
+
+<a id="sec-consequences-6"></a>
+
+#### Consequences
+
+- The report states these choices explicitly and the AI-use declaration explains how they were found.
+
+<a id="src-3-components-maintenance-adr-adr-m07-gaum-choreography"></a>
+
+*Source: docs/3-components/maintenance/adr/ADR-M07-gaum-choreography.md*
+
+
+<a id="sec-adr-m07-gaum-designed-as-a-choreography-started-by-maintenan"></a>
+
+### ADR-M07 — GAUM designed as a choreography started by Maintenance
+
+- **Status:** accepted (design only, as required)
+- **Author:** Maintenance (WP#4)
+
+
+<a id="sec-context-7"></a>
+
+#### Context
+
+"Ground Aircraft for Unscheduled Maintenance" starts when an unscheduled maintenance record is created. The aircraft must become grounded, every future flight operation assigned to it must be cancelled and their slots released. The statement asks for a choreography (no coordinator), designed but not implemented.
+
+
+<a id="sec-decision-7"></a>
+
+#### Decision
+
+Maintenance publishes `UnscheduledMaintenanceRecorded` after creating the record (with an outbox, in the same transaction). Aircraft Management appends `AircraftGrounded` and publishes it; Flight Operations cancels the future operations and publishes `FlightOperationCancelled` per operation; Airports & Routes releases each slot (`DepartureSlotReleased`) and Aircraft Management releases each reservation (`ReservationReleased`). Completing the record ends the grounding (`AircraftReturnedToService`). Flow, compensations and comparison with SFO: Maintenance-Assignment3 §3.
+
+
+<a id="sec-alternatives-considered-6"></a>
+
+#### Alternatives considered
+
+1. **Orchestrate GAUM from Maintenance.** Maintenance would have to know flights and slots, which belong to other contexts; nothing in GAUM needs a decision that only a coordinator could take.
+2. **Keep the synchronous B3b only.** Grounds the aircraft but does not cancel flights or release slots.
+
+
+<a id="sec-consequences-7"></a>
+
+#### Consequences
+
+- New consumers (e.g. notifications to the crew) can subscribe without changing any publisher.
+- The flow is distributed: correlation id (`causeRecordId`) and tracing are needed to follow it.
+- Requires a new attribute on the record (`scheduled` / `unscheduled`); seed data and B3b stay as they are for scheduled maintenance.
+
 <a id="src-4-code-maintenance-maintenance-code"></a>
 
 *Source: docs/4-code/maintenance/Maintenance-Code.md*
@@ -3600,6 +4146,10 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-maintenance-maintenance-scena
 **Events, projections and read models (CQRS + AMQP)**
 
 ![Maintenance-CD-Messaging](4-code/maintenance/svg/Maintenance-CD-Messaging.svg)
+
+**SFO saga participant T3a and dead-letter procedure (Assignment 3)**
+
+![Maintenance-CD-Saga](4-code/maintenance/svg/Maintenance-CD-Saga.svg)
 
 
 <a id="sec-3-design-rationale-responsibility-assignment-4"></a>
@@ -3670,6 +4220,7 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-maintenance-maintenance-scena
 | `maintenance.command` | Command services, event emitter/relay, availability coordinator, startup sync | Application Services (write side) |
 | `maintenance.query` | Query services, projections, read models | Read side |
 | `maintenance.query.external` | External read models, fleet directory | Local copies of other bounded contexts |
+| `maintenance.saga` (Assignment 3) | Saga participant T3a | Command/reply contract (`VerifyMaintenanceWindowCommand`, `MaintenanceWindowReply`, `SagaMessages`), handler, idempotency log `SagaCommandLog` |
 | `maintenance.events`, `events.external` | Event contracts | Published Language (own events) / ACL (others' events) |
 | `maintenance.domain`, `domain.alerts`, `factories` | Domain model | Entities, Value Objects, Aggregates, Domain Service, Factories |
 | `maintenance.repositories` | Write model repositories | One repository per Aggregate Root (rows owned by this replica) |
@@ -3692,6 +4243,10 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-maintenance-maintenance-scena
 - **Reference templates (WP#0A).** Created in **every** replica with ids derived from the name (`UUID.nameUUIDFromBytes`) and announced as events; the identical copies converge to one read-model row.
 - **Demo data.** Inserted once per replica (file database) and announced as events; the startup synchronisation re-announces it on later starts.
 - **Tolerant reader.** Payload records ignore unknown fields (`@JsonIgnoreProperties(ignoreUnknown = true)` on the external payloads; Jackson configuration of `common`). Unknown event types are logged and ignored.
+- **SFO step T3a (Assignment 3).** `MaintenanceSagaCommandListener` receives the raw AMQP `Message` (no type header needed from the orchestrator), parses it with the `common` JSON mapper (malformed → `AmqpRejectAndDontRequeueException` → DLQ), puts `sagaId` and `traceId` (from `traceparent`) in the MDC and calls `MaintenanceWindowCommandHandler.handle`. The handler, in **one transaction**, looks up `SAGA_COMMAND_LOG`: a known `commandId` returns the stored reply (`duplicate = true`, `deliveries + 1`); a new one calls `MaintenanceWindowService.verifyFromLocalCopies` and stores the reply. Business failures (unknown aircraft, invalid window) are replies, not exceptions; `MaintenanceWindowService` is `noRollbackFor` those exceptions so the reply can still be stored. The listener then sends the reply to `reply_to` with `correlation_id`, `x-saga-id`, `x-saga-step`, `traceparent`, waiting for the publisher confirm.
+- **Resilience4j (Assignment 3).** `AircraftClient` wraps each call as `Retry(CircuitBreaker(Bulkhead(call)))` with the registries of `resilience4j-spring-boot4` (instance `aircraftManagement`, values in `application.properties`); `AircraftManagementFailurePredicate` counts only unavailability and `5xx`; an open breaker or a full bulkhead becomes `RemoteServiceUnavailableException` (`503`), so the existing fallbacks of `FleetDirectory` still apply. The `common` bean was renamed `aisafeCircuitBreakerRegistry` to avoid a clash with Resilience4j's `circuitBreakerRegistry`.
+- **Observability (Assignment 3).** Micrometer Prometheus registry; timers `aisafe.saga.step`, `aisafe.projection.lag`; counter `aisafe.saga.commands`; OpenTelemetry tracing with `spring.rabbitmq.listener/template.observation-enabled`, so a `traceparent` received with a command or an HTTP request is continued and propagated.
+- **Maintenance window.** `MaintenanceWindowService` reuses `MaintenanceDuePolicy` (US222) with `today = windowEnd` and `flight hours = current + duration of the window`, after checking the records `IN_PROGRESS` of the aircraft in the read model. `verify` (HTTP) may use the B3a/B3d fallback; `verifyFromLocalCopies` (saga) never does ([ADR-M04](#src-3-components-maintenance-adr-adr-m04-saga-participant-uses-o)).
 - **Validation.** Bean Validation on every input DTO; enums parsed case-insensitively with a `400` that lists the allowed values; registration numbers are trimmed and upper-cased.
 
 
@@ -3704,6 +4259,8 @@ Sequence diagrams: [+1 Scenarios](#src-5-scenarios-maintenance-maintenance-scena
 | [`application.properties`](../code/maintenance/src/main/resources/application.properties) | Defaults (= replica 1): file database, peers (forwarded commands), Aircraft Management URLs (B3b + fallback), resilience, security, **RabbitMQ and messaging retry**, liveness/readiness groups, logging |
 | `application-instance1/2/3.properties` | Port, instance id, database file `./data/maintenancedb-N` and peers of each replica; demo records |
 | `application-demo.properties` / `application-tls.properties` | Demo records on / HTTPS |
+| `application-json.properties` (Assignment 3) | Structured JSON logs (Logstash format) on the console and in the file, with `service`, `instanceId`, `traceId`, `spanId` and `sagaId` |
+| [`Dockerfile`](../code/maintenance/Dockerfile), [`catalog-info.yaml`](../code/maintenance/catalog-info.yaml), [`loadtest/maintenance-k6.js`](../code/maintenance/loadtest/maintenance-k6.js), [`infra/k8s/maintenance`](../infra/k8s/maintenance) | Image (multi-stage, non-root), Backstage descriptor, load test, Kubernetes manifests |
 | `src/test/resources/config/application.properties` | Tests: messaging off, in-memory database |
 
 
@@ -3775,6 +4332,8 @@ The use cases are the WP#4 user stories of the PSOFT assignment (the monolith th
 
 **Distribution (Assignment 2):** AC22 any replica answers every GET from its own read models, with the data of every replica, `404` only if the read model does not have it; no GET calls another replica; AC23 a write on one replica is visible on the others after its event is applied (eventual consistency, normally milliseconds) and immediately on the owner (read-your-writes); AC24 a record is only modified by its owner replica; a command for a record whose owner is down → `503`; AC25 the records of a stopped replica stay readable on the others; AC26 every event is applied once per replica (duplicates ignored by `eventId`, older `version` ignored); AC27 a replica that was down catches up from its durable queue; a new/erased replica catches up through the startup synchronisation; AC28 peer requests without a valid `X-Service-Key` → `401`, `X-Peer-Hops > 1` → `400`; JWT + roles on every endpoint (`401` / `403`), every request audited; AC29 B3b: `503` when no replica of Aircraft Management answers (nothing is saved).
 
+**Assignment 3 (SFO step T3a):** AC30 `VerifyMaintenanceWindow` is answered through the broker, to `reply_to`, with the command's `correlation_id`, `x-saga-id` and `traceparent`; AC31 the window is rejected when a record of the aircraft is in progress (`ONGOING_MAINTENANCE`) or a periodic template becomes due before `windowEnd` by calendar days or flight hours including the flight (`MAINTENANCE_DUE`), and accepted otherwise; AC32 unknown aircraft → `UNKNOWN_AIRCRAFT`, invalid command → `INVALID_COMMAND` (replies, never errors); AC33 the same `commandId` twice is processed once and gets the same reply; AC34 a malformed message ends in `maintenance.saga-commands.dlq` and can be moved back by an ADMIN; AC35 the step uses only local copies (no HTTP); AC36 AUDITOR is read-only, FLIGHT_PLANNER only reads windows and alerts, ADMIN everything.
+
 
 <a id="sec-3-system-sequence-diagram-4"></a>
 
@@ -3824,11 +4383,26 @@ The use cases are the WP#4 user stories of the PSOFT assignment (the monolith th
 ![Maintenance-SD-Alerts](5-scenarios/maintenance/svg/Maintenance-SD-Alerts.svg)
 
 
+<a id="sec-4-3-assignment-3-scenarios"></a>
+
+##### 4.3 Assignment 3 scenarios
+
+**S7 — SFO saga, step T3a: `VerifyMaintenanceWindow` over RabbitMQ, idempotent, with the reply to `reply_to`**
+
+![Maintenance-SD-SagaT3a](5-scenarios/maintenance/svg/Maintenance-SD-SagaT3a.svg)
+
+**S8 — GAUM (design): an unscheduled record grounds the aircraft, cancels its future flights and releases their slots (choreography)**
+
+![Maintenance-SD-GAUM-Choreography](5-scenarios/maintenance/svg/Maintenance-SD-GAUM-Choreography.svg)
+
+Design, events and comparison with SFO: [Maintenance-Assignment3 §2–§3](#src-3-components-maintenance-maintenance-assignment3).
+
+
 <a id="sec-5-tests-4"></a>
 
 #### 5. Tests
 
-From `code/`: `./mvnw -pl maintenance -am test` (58 tests, no broker needed).
+From `code/`: `./mvnw -pl maintenance -am test` (75 tests, no broker needed).
 
 | Test class | Type | What is verified |
 |---|---|---|
@@ -3838,6 +4412,10 @@ From `code/`: `./mvnw -pl maintenance -am test` (58 tests, no broker needed).
 | `MaintenanceStatisticsServiceTest`, `MaintenanceAlertServiceTest` | Unit (query side) | statistics from the read model (average = total / count), alerts from the local copies, partial only when an external copy is missing |
 | `RecordOwnershipTest` | Unit | a forwarded command that no peer executed: `503` if the read model knows the record (its owner is down), `404` otherwise |
 | `FleetDirectoryTest` | Unit | local copy first; HTTP fallback remembered; fleet seeded once; hours from flight events, else from Aircraft Management |
+| `MaintenanceWindowServiceTest` (Assignment 3) | Unit (query side) | window free; ongoing record; due by calendar days before `windowEnd`; the flight itself counts for the flight hours; template already in progress not reported; saga path uses only local copies; invalid window |
+| `AircraftClientResilienceTest` (Assignment 3) | Unit (Resilience4j) | unavailability is retried 3 times and then opens the circuit (`503`, no call); `404` is neither retried nor counted as a failure |
+| `MaintenanceWindowReplyPactTest` (Assignment 3, variant D0) | Contract (Pact, message) | the replies built and serialised by the real handler match the orchestrator's pact (verified and rejected) |
+| `MaintenanceWindowCommandHandlerTest` (Assignment 3) | Unit (saga participant) | new command → verified, logged, `SUCCESS`; duplicate → stored reply, `deliveries = 2`, verified once; unknown aircraft / invalid window → `FAILURE` reply; command without id or of another type rejected; trace id from `traceparent` |
 | **`MaintenanceReplicaCollaborationTest`** | **Distributed** — two (then three) real replicas, an in-process event bus that serialises every event to JSON as the broker does, and a stub of Aircraft Management | scenarios below |
 
 `MaintenanceReplicaCollaborationTest`:
@@ -3853,8 +4431,9 @@ From `code/`: `./mvnw -pl maintenance -am test` (58 tests, no broker needed).
 9. Peer headers without/wrong service key → `401`; hops 2 → `400`; no token → `401`; wrong role → `403`.
 10. A new replica C starts empty and catches up when A and B republish their state (startup synchronisation).
 11. Replica B stopped: its records are still readable on A (`200`); a command on one of them → `503`; new records on A still work.
+12. (Assignment 3) T3a on A: window free for a young aircraft, `MAINTENANCE_DUE` 111 days later, `403` for a technician, `400` for an inverted window; with a record in progress the handler answers `ONGOING_MAINTENANCE`; the same command again → `duplicate`, identical reply, `deliveries = 2` (`GET /api/v3/saga-commands/{id}` as AUDITOR); unknown aircraft → `UNKNOWN_AIRCRAFT`, empty window → `INVALID_COMMAND`, both stored.
 
-**Postman:** [postman/Maintenance.postman_collection.json](5-scenarios/maintenance/postman/Maintenance.postman_collection.json) + environment (55 requests), against the running system (RabbitMQ, Aircraft Management, Flight Routes, three Maintenance replicas): 0 setup; 1 CQRS templates; 2 records and the asynchronous integration with Aircraft Management; 3 queries from read models; 4 commands executed by the owner; 5 statistics, reports and alerts; 6 security; 7 replica failure (stop `maintenance-2` first); 8 catch-up after restart (start it again). Requests that read another replica right after a write wait 1.5 s (eventual consistency). The databases are files, so the collection can be run again: template names carry a run id.
+**Postman:** [postman/Maintenance.postman_collection.json](5-scenarios/maintenance/postman/Maintenance.postman_collection.json) + environment (74 requests), against the running system (RabbitMQ, Aircraft Management, Flight Routes, three Maintenance replicas): 0 setup; 1 CQRS templates; 2 records and the asynchronous integration with Aircraft Management; 3 queries from read models; 4 commands executed by the owner; 5 statistics, reports and alerts; 6 security; 7 replica failure (stop `maintenance-2` first); 8 catch-up after restart (start it again); **9 Assignment 3**: tokens of the new roles, readiness with database and broker, a new aircraft registered in Aircraft Management, T3a as a query, the command published twice through the RabbitMQ management API (two identical replies, one log entry with two deliveries), a rejected window, a malformed command in the DLQ and the reprocess procedure, role checks. Folder 9 needs `rabbitUrl`, `rabbitUser` and `rabbitPassword` in the environment (the password of `infra/.env`, never committed). Requests that read another replica right after a write wait 1.5 s (eventual consistency). The databases are files, so the collection can be run again: template names carry a run id.
 
 
 <a id="sec-6-demo-4"></a>
@@ -3873,6 +4452,9 @@ From `code/` (Windows: the `.ps1` scripts):
    - `PATCH :8282/api/maintenance-records/{id}/complete` → executed by replica 2 (`forwarding PATCH ... to the owner replica`), CS-TUA back to `AVAILABLE`.
    - Stop replica 2 → `GET :8082/api/maintenance-records/{id}` still `200`; `PATCH .../component` → `503`. Create a record on replica 1, start replica 2 again → it applies the waiting events from `maintenance-2.maintenance` and shows that record.
    - HTTPS: add the `tls` profile (`demo,tls`) and use `https://`.
+   - **Assignment 3:** Postman folder 9 (it plays the SFO orchestrator). In the RabbitMQ UI: exchange `aisafe.saga.commands`, queue `maintenance.saga-commands` with feature `SAC` (single active consumer: one replica *active*, the others waiting), its `.dlq`. In the log of the active replica: `Saga sfo-demo-… step T3a: VerifyMaintenanceWindow for … -> MaintenanceWindowVerified sent to saga-demo.replies`, then the same line with `(duplicate: stored reply)`. Stop that replica and publish again: another one becomes active and answers.
+   - JSON logs: add the `json` profile (`demo,json`): every line is a JSON object with `traceId`, `spanId`, `sagaId`, `correlationId`, `service`, `instanceId`.
+   - Kubernetes: `docker build -f maintenance/Dockerfile -t aisafe/maintenance:dev .` (from `code/`), create the secret (template `infra/k8s/maintenance/secret.template.yaml`), `kubectl apply -k infra/k8s/maintenance` (RabbitMQ and Aircraft Management deployed by the group).
 
 H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/maintenancedb-1`, the replica must be running): tables `MAINTENANCE_RECORD` (write model, owned rows), `REPLICATED_MAINTENANCE_RECORD` (read model, all rows), `KNOWN_AIRCRAFT`, `PROCESSED_EVENT`. To start from scratch, stop everything and delete `code/data/maintenancedb-*`.
 
@@ -3966,10 +4548,10 @@ H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/ma
 | 5 - Flight Routes data from events (US203, US204, US206): no HTTP call to Flight Routes | US203 Role errada (BACKOFFICE) -> 403 | GET | `{{base1}}/api/aircrafts/CS-TUA/compatible-routes` |
 | 5 - Flight Routes data from events (US203, US204, US206): no HTTP call to Flight Routes | US204 Top 5 modelos mais utilizados (BACKOFFICE) -> 200 | GET | `{{base1}}/api/aircraft-models/top-utilized` |
 | 5 - Flight Routes data from events (US203, US204, US206): no HTTP call to Flight Routes | US204 limit=0 -> 400 | GET | `{{base1}}/api/aircraft-models/top-utilized?limit=0` |
-| 6 - /api/v2/unicorns: real projection AIRCRAFT_MOOD (same contract as the Postman mock) | 6.1 Moods on replica 1 -> 200 (read model) | GET | `{{base1}}/api/v2/unicorns` |
-| 6 - /api/v2/unicorns: real projection AIRCRAFT_MOOD (same contract as the Postman mock) | 6.2 Owner (replica 2) sets it back to AVAILABLE -> 200 | PATCH | `{{base2}}/api/aircrafts/{{p2pReg}}/status` |
-| 6 - /api/v2/unicorns: real projection AIRCRAFT_MOOD (same contract as the Postman mock) | 6.3 Poll replica 3 until the mood is HAPPY (eventual consistency of the projection) | GET | `{{base3}}/api/v2/unicorns` |
-| 6 - /api/v2/unicorns: real projection AIRCRAFT_MOOD (same contract as the Postman mock) | 6.4 Without token -> 401 | GET | `{{base1}}/api/v2/unicorns` |
+| 6 - Status change converges on every replica (read model REPLICATED_AIRCRAFT) | 6.1 Aircraft of replica 2 on replica 1 -> 200, UNDER_MAINTENANCE (read model) | GET | `{{base1}}/api/aircrafts/{{p2pReg}}` |
+| 6 - Status change converges on every replica (read model REPLICATED_AIRCRAFT) | 6.2 Owner (replica 2) sets it back to AVAILABLE -> 200 | PATCH | `{{base2}}/api/aircrafts/{{p2pReg}}/status` |
+| 6 - Status change converges on every replica (read model REPLICATED_AIRCRAFT) | 6.3 Poll replica 3 until the aircraft is AVAILABLE (eventual consistency of the read model) | GET | `{{base3}}/api/aircrafts/{{p2pReg}}` |
+| 6 - Status change converges on every replica (read model REPLICATED_AIRCRAFT) | 6.4 Without token -> 401 | GET | `{{base1}}/api/aircrafts` |
 | 7 - Assignment 2: asynchronous integration with Flight Routes (needs Flight Routes fr1/fr2 and Airports ap1) | 7.0 Setup: random identifiers + Flight Routes health | GET | `{{fr1}}/actuator/health` |
 | 7 - Assignment 2: asynchronous integration with Flight Routes (needs Flight Routes fr1/fr2 and Airports ap1) | 7.1 Setup: origin airport (Airports) -> 201 | POST | `{{ap1}}/api/airports` |
 | 7 - Assignment 2: asynchronous integration with Flight Routes (needs Flight Routes fr1/fr2 and Airports ap1) | 7.2 Setup: destination airport (Airports) -> 201 | POST | `{{ap1}}/api/airports` |
@@ -3983,9 +4565,8 @@ H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/ma
 | 7 - Assignment 2: asynchronous integration with Flight Routes (needs Flight Routes fr1/fr2 and Airports ap1) | 7.10 Flight Routes refuses a new flight for that aircraft -> 409 (it reads the status from Aircraft Management) | POST | `{{fr1}}/api/scheduled-flights` |
 | 8 - Replica failure (MANUAL: stop replica 3 and run only this folder) | 8.1 Replica 3 down: its aircraft CS-TUE is still readable on replica 1 -> 200 (read model) | GET | `{{base1}}/api/aircrafts/CS-TUE` |
 | 8 - Replica failure (MANUAL: stop replica 3 and run only this folder) | 8.2 Replica 3 down: the fleet is complete and never partial | GET | `{{base1}}/api/aircrafts?size=100` |
-| 8 - Replica failure (MANUAL: stop replica 3 and run only this folder) | 8.3 Replica 3 down: moods still answered (query side independent of the owners) | GET | `{{base1}}/api/v2/unicorns` |
-| 8 - Replica failure (MANUAL: stop replica 3 and run only this folder) | 8.4 Replica 3 down: write of CS-TUE (owned by replica 3) -> 503 | PATCH | `{{base1}}/api/aircrafts/CS-TUE/status` |
-| 8 - Replica failure (MANUAL: stop replica 3 and run only this folder) | 8.5 Replica 3 down: write of an aircraft owned by replica 1 still works -> 200 | PATCH | `{{base1}}/api/aircrafts/{{newReg}}/status` |
+| 8 - Replica failure (MANUAL: stop replica 3 and run only this folder) | 8.3 Replica 3 down: write of CS-TUE (owned by replica 3) -> 503 | PATCH | `{{base1}}/api/aircrafts/CS-TUE/status` |
+| 8 - Replica failure (MANUAL: stop replica 3 and run only this folder) | 8.4 Replica 3 down: write of an aircraft owned by replica 1 still works -> 200 | PATCH | `{{base1}}/api/aircrafts/{{newReg}}/status` |
 
 <a id="sec-aisafe-airports-assignment-2-cqrs-amqp"></a>
 
@@ -4138,9 +4719,9 @@ H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/ma
 | 10. Assignment 2 — reads with the other replicas stopped (MANUAL: stop fr2 and fr3 first) | Write of CDG-LHR (owned by replica 3) → 503 | PATCH | `{{fr1}}/api/routes/{{cdgLhrId}}` |
 | 10. Assignment 2 — reads with the other replicas stopped (MANUAL: stop fr2 and fr3 first) | Write of the folder 9 route (owned by replica 1) still works → 200 | PATCH | `{{fr1}}/api/routes/{{a2RouteId}}` |
 
-<a id="sec-aisafe-maintenance-service-wp-4-assignment-2-cqrs-amqp"></a>
+<a id="sec-aisafe-maintenance-service-wp-4-assignments-2-and-3"></a>
 
-## AISafe - Maintenance Service (WP#4, Assignment 2: CQRS + AMQP)
+## AISafe - Maintenance Service (WP#4, Assignments 2 and 3)
 
 *Source: [docs/5-scenarios/maintenance/postman/Maintenance.postman_collection.json](5-scenarios/maintenance/postman/Maintenance.postman_collection.json)*
 
@@ -4151,6 +4732,10 @@ H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/ma
 | 0 - Setup (tokens, run id) | Token MAINTENANCE_SUPERVISOR | POST | `{{m1}}/auth/dev-token` |
 | 0 - Setup (tokens, run id) | Token ATCC | POST | `{{m1}}/auth/dev-token` |
 | 0 - Setup (tokens, run id) | Token BACKOFFICE_OPERATOR | POST | `{{m1}}/auth/dev-token` |
+| 0 - Setup (tokens, run id) | Token FLIGHT_PLANNER | POST | `{{m1}}/auth/dev-token` |
+| 0 - Setup (tokens, run id) | Token MAINTENANCE_ENGINEER | POST | `{{m1}}/auth/dev-token` |
+| 0 - Setup (tokens, run id) | Token AUDITOR | POST | `{{m1}}/auth/dev-token` |
+| 0 - Setup (tokens, run id) | Token ADMIN | POST | `{{m1}}/auth/dev-token` |
 | 1 - CQRS: template written on one replica, read on all | List templates on replica 1 (reference templates, no duplicates) | GET | `{{m1}}/api/maintenance-templates` |
 | 1 - CQRS: template written on one replica, read on all | COMMAND: create template on replica 2 | POST | `{{m2}}/api/maintenance-templates` |
 | 1 - CQRS: template written on one replica, read on all | QUERY: the template on replica 1 (read model, after the event) | GET | `{{m1}}/api/maintenance-templates/{{templateId}}` |
@@ -4201,16 +4786,21 @@ H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/ma
 | 7 - Replica failure (STOP maintenance-2 first) | New record on replica 1 while replica 2 is down | POST | `{{m1}}/api/maintenance-records` |
 | 7 - Replica failure (STOP maintenance-2 first) | Complete it (aircraft CS-TUC released) | PATCH | `{{m1}}/api/maintenance-records/{{recordWhileDown}}/complete` |
 | 8 - Replica 2 is back (START maintenance-2 again first) | Replica 2 caught up: it has the record created while it was down | GET | `{{m2}}/api/maintenance-records/{{recordWhileDown}}` |
-
-<a id="sec-aisafe-unicorns-mock"></a>
-
-## AISafe - Unicorns Mock
-
-*Source: [docs/5-scenarios/unicorns/postman/UnicornsMock.postman_collection.json](5-scenarios/unicorns/postman/UnicornsMock.postman_collection.json)*
-
-| Folder | Request | Method | URL |
-|---|---|---|---|
-| — | GET /api/v2/unicorns - aircraft moods (read model) | GET | `{{unicornsMockUrl}}/api/v2/unicorns` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.0 Setup: reply queue of this demo (plays the orchestrator) on the RabbitMQ management API | PUT | `{{rabbitUrl}}/api/queues/%2F/saga-demo.replies` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.1 Readiness reflects the database AND the broker | GET | `{{m1}}/actuator/health/readiness` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.2 Aircraft Management: register a brand-new aircraft (nothing due yet) -> 201 | POST | `{{am1}}/api/aircrafts` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.3 T3a as a query: new aircraft known by Maintenance through AircraftRegistered -> available | GET | `{{m2}}/api/v3/maintenance-windows/{{newAircraft}}?from={{windowStart}}&to={{windowEnd}}` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.4 SAGA: publish VerifyMaintenanceWindow for the new aircraft (orchestrator -> aisafe.saga.commands) | POST | `{{rabbitUrl}}/api/exchanges/%2F/aisafe.saga.commands/publish` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.5 IDEMPOTENCY: publish exactly the same command again (at-least-once delivery) | POST | `{{rabbitUrl}}/api/exchanges/%2F/aisafe.saga.commands/publish` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.6 Replies: two identical MaintenanceWindowVerified, same correlation id, trace context propagated | POST | `{{rabbitUrl}}/api/queues/%2F/saga-demo.replies/get` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.7 Idempotency log of the replica that answered: received twice, processed once | GET | `{{answerUrl}}/api/v3/saga-commands?sagaId={{t3aSagaId}}` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.8 SAGA: an aircraft with maintenance due inside the window -> MaintenanceWindowRejected (the saga compensates T2/T1) | POST | `{{rabbitUrl}}/api/exchanges/%2F/aisafe.saga.commands/publish` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.9 Reply: FAILURE with the reason and the findings | POST | `{{rabbitUrl}}/api/queues/%2F/saga-demo.replies/get` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.10 A malformed command goes straight to maintenance.saga-commands.dlq | POST | `{{rabbitUrl}}/api/exchanges/%2F/aisafe.saga.commands/publish` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.11 DLQ procedure (1/2): inspect the dead-letter queues of a replica (ADMIN) | GET | `{{m1}}/api/v3/admin/dead-letters` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.12 DLQ procedure (2/2): reprocess after fixing the cause (here it is still malformed, so it goes back to the DLQ) | POST | `{{m1}}/api/v3/admin/dead-letters/maintenance.saga-commands/reprocess?max=10` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.13 Roles: FLIGHT_PLANNER cannot use the DLQ procedure -> 403 | GET | `{{m1}}/api/v3/admin/dead-letters` |
+| 9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles) | 9.14 Roles: AUDITOR reads but cannot create records -> 403 | POST | `{{m1}}/api/maintenance-records` |
 
 <div style="page-break-before: always;"></div>
 
@@ -4225,18 +4815,25 @@ H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/ma
 | 3 | Part I — System | C4 Level 2 — Containers | [docs/2-containers/Containers.md](#src-2-containers-containers) |
 | 4 | Part I — System | C4 Level 2 — Containers | [docs/2-containers/Ports.md](#src-2-containers-ports) |
 | 5 | Part I — System | C4 Level 2 — Containers | [docs/2-containers/Integration-Contracts.md](#src-2-containers-integration-contracts) |
-| 6 | Part I — System | C4 Level 2 — Containers | [docs/2-containers/Unicorns-Mock.md](#src-2-containers-unicorns-mock) |
-| 7 | Part II — Shared infrastructure (`common`) | C4 Level 3 — Components | [docs/3-components/common/Common-Components.md](#src-3-components-common-common-components) |
-| 8 | Part II — Shared infrastructure (`common`) | C4 Level 4 — Code | [docs/4-code/common/Common-Code.md](#src-4-code-common-common-code) |
-| 9 | Part III — Services | Aircraft Management (WP1) | [docs/3-components/aircraftmanagement/AircraftManagement-Components.md](#src-3-components-aircraftmanagement-aircraftmanagement-component) |
-| 10 | Part III — Services | Aircraft Management (WP1) | [docs/4-code/aircraftmanagement/AircraftManagement-Code.md](#src-4-code-aircraftmanagement-aircraftmanagement-code) |
-| 11 | Part III — Services | Aircraft Management (WP1) | [docs/5-scenarios/aircraftmanagement/AircraftManagement-Scenarios.md](#src-5-scenarios-aircraftmanagement-aircraftmanagement-scenarios) |
-| 12 | Part III — Services | Airports (WP2) | [docs/3-components/airports/Airports-Components.md](#src-3-components-airports-airports-components) |
-| 13 | Part III — Services | Airports (WP2) | [docs/4-code/airports/Airports-Code.md](#src-4-code-airports-airports-code) |
-| 14 | Part III — Services | Airports (WP2) | [docs/5-scenarios/airports/Airports-Scenarios.md](#src-5-scenarios-airports-airports-scenarios) |
-| 15 | Part III — Services | Flight Routes (WP3) | [docs/3-components/flightroutes/FlightRoutes-Components.md](#src-3-components-flightroutes-flightroutes-components) |
-| 16 | Part III — Services | Flight Routes (WP3) | [docs/4-code/flightroutes/FlightRoutes-Code.md](#src-4-code-flightroutes-flightroutes-code) |
-| 17 | Part III — Services | Flight Routes (WP3) | [docs/5-scenarios/flightroutes/FlightRoutes-Scenarios.md](#src-5-scenarios-flightroutes-flightroutes-scenarios) |
+| 6 | Part II — Shared infrastructure (`common`) | C4 Level 3 — Components | [docs/3-components/common/Common-Components.md](#src-3-components-common-common-components) |
+| 7 | Part II — Shared infrastructure (`common`) | C4 Level 4 — Code | [docs/4-code/common/Common-Code.md](#src-4-code-common-common-code) |
+| 8 | Part III — Services | Aircraft Management (WP1) | [docs/3-components/aircraftmanagement/AircraftManagement-Components.md](#src-3-components-aircraftmanagement-aircraftmanagement-component) |
+| 9 | Part III — Services | Aircraft Management (WP1) | [docs/4-code/aircraftmanagement/AircraftManagement-Code.md](#src-4-code-aircraftmanagement-aircraftmanagement-code) |
+| 10 | Part III — Services | Aircraft Management (WP1) | [docs/5-scenarios/aircraftmanagement/AircraftManagement-Scenarios.md](#src-5-scenarios-aircraftmanagement-aircraftmanagement-scenarios) |
+| 11 | Part III — Services | Airports (WP2) | [docs/3-components/airports/Airports-Components.md](#src-3-components-airports-airports-components) |
+| 12 | Part III — Services | Airports (WP2) | [docs/4-code/airports/Airports-Code.md](#src-4-code-airports-airports-code) |
+| 13 | Part III — Services | Airports (WP2) | [docs/5-scenarios/airports/Airports-Scenarios.md](#src-5-scenarios-airports-airports-scenarios) |
+| 14 | Part III — Services | Flight Routes (WP3) | [docs/3-components/flightroutes/FlightRoutes-Components.md](#src-3-components-flightroutes-flightroutes-components) |
+| 15 | Part III — Services | Flight Routes (WP3) | [docs/4-code/flightroutes/FlightRoutes-Code.md](#src-4-code-flightroutes-flightroutes-code) |
+| 16 | Part III — Services | Flight Routes (WP3) | [docs/5-scenarios/flightroutes/FlightRoutes-Scenarios.md](#src-5-scenarios-flightroutes-flightroutes-scenarios) |
+| 17 | Part III — Services | Maintenance (WP4) | [docs/3-components/maintenance/Maintenance-Assignment3.md](#src-3-components-maintenance-maintenance-assignment3) |
 | 18 | Part III — Services | Maintenance (WP4) | [docs/3-components/maintenance/Maintenance-Components.md](#src-3-components-maintenance-maintenance-components) |
-| 19 | Part III — Services | Maintenance (WP4) | [docs/4-code/maintenance/Maintenance-Code.md](#src-4-code-maintenance-maintenance-code) |
-| 20 | Part III — Services | Maintenance (WP4) | [docs/5-scenarios/maintenance/Maintenance-Scenarios.md](#src-5-scenarios-maintenance-maintenance-scenarios) |
+| 19 | Part III — Services | Maintenance (WP4) | [docs/3-components/maintenance/adr/ADR-M01-aircraft-and-maintenance-as-two-services.md](#src-3-components-maintenance-adr-adr-m01-aircraft-and-maintenanc) |
+| 20 | Part III — Services | Maintenance (WP4) | [docs/3-components/maintenance/adr/ADR-M02-t3a-read-only-step-before-the-reservation.md](#src-3-components-maintenance-adr-adr-m02-t3a-read-only-step-befo) |
+| 21 | Part III — Services | Maintenance (WP4) | [docs/3-components/maintenance/adr/ADR-M03-shared-command-queue-single-active-consumer.md](#src-3-components-maintenance-adr-adr-m03-shared-command-queue-si) |
+| 22 | Part III — Services | Maintenance (WP4) | [docs/3-components/maintenance/adr/ADR-M04-saga-participant-uses-only-local-copies.md](#src-3-components-maintenance-adr-adr-m04-saga-participant-uses-o) |
+| 23 | Part III — Services | Maintenance (WP4) | [docs/3-components/maintenance/adr/ADR-M05-statefulset-database-per-replica.md](#src-3-components-maintenance-adr-adr-m05-statefulset-database-pe) |
+| 24 | Part III — Services | Maintenance (WP4) | [docs/3-components/maintenance/adr/ADR-M06-invalid-requirements-identified.md](#src-3-components-maintenance-adr-adr-m06-invalid-requirements-id) |
+| 25 | Part III — Services | Maintenance (WP4) | [docs/3-components/maintenance/adr/ADR-M07-gaum-choreography.md](#src-3-components-maintenance-adr-adr-m07-gaum-choreography) |
+| 26 | Part III — Services | Maintenance (WP4) | [docs/4-code/maintenance/Maintenance-Code.md](#src-4-code-maintenance-maintenance-code) |
+| 27 | Part III — Services | Maintenance (WP4) | [docs/5-scenarios/maintenance/Maintenance-Scenarios.md](#src-5-scenarios-maintenance-maintenance-scenarios) |

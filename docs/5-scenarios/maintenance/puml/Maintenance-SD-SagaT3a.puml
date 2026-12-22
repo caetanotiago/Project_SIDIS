@@ -1,0 +1,46 @@
+@startuml Maintenance-SD-SagaT3a
+title SFO saga, step T3a — VerifyMaintenanceWindow (Maintenance participant, RabbitMQ)
+skinparam sequenceMessageAlign center
+autonumber
+
+participant "SFO orchestrator\n(Flight Operations)" as O
+queue "aisafe.saga.commands\n→ maintenance.saga-commands\n(single active consumer)" as Q
+participant ": MaintenanceSagaCommandListener\n(active replica)" as L
+participant ": MaintenanceWindowCommandHandler" as H
+database "SAGA_COMMAND_LOG" as LOG
+participant ": MaintenanceWindowService" as W
+database "read models\n(REPLICATED_MAINTENANCE_RECORD,\nKNOWN_AIRCRAFT, KNOWN_SCHEDULED_FLIGHT)" as RM
+queue "reply_to\n(orchestrator's queue)" as R
+
+O -> Q : VerifyMaintenanceWindow {commandId, sagaId, aircraft, windowStart, windowEnd}\nreply_to, correlation_id, x-saga-id, traceparent
+Q -> L : deliver (unacked)
+L -> L : MDC sagaId, traceId (from traceparent)
+L -> H : handle(command)
+activate H
+H -> LOG : findById(commandId)
+alt first delivery
+  H -> W : verifyFromLocalCopies(aircraft, window)
+  W -> RM : known aircraft? records IN_PROGRESS?\nperiodic templates due at windowEnd\n(calendar days, flight hours + flight)
+  W --> H : available | ONGOING_MAINTENANCE | MAINTENANCE_DUE | unknown aircraft
+  H -> LOG : save(commandId, reply, deliveries = 1)  (same transaction)
+else duplicate (same commandId)
+  H -> LOG : deliveries + 1 (nothing else changes)
+  H --> H : stored reply
+end
+H --> L : reply (+ duplicate flag)
+deactivate H
+L -> R : MaintenanceWindowVerified (SUCCESS)\nor MaintenanceWindowRejected (FAILURE, reason, findings)\ncorrelation_id, x-saga-id, traceparent (publisher confirm)
+L --> Q : ack
+R -> O : reply
+alt SUCCESS
+  O -> O : next step T3b (Aircraft Management reserves the aircraft)
+else FAILURE
+  O -> O : compensate T2 (release slot) and T1 (cancel operation)
+end
+
+note over Q, L
+  Malformed command or retries exhausted → aisafe.dlx → maintenance.saga-commands.dlq
+  (GET /api/v3/admin/dead-letters, POST …/{queue}/reprocess). If the active replica dies before the ack,
+  RabbitMQ gives the command to the next consumer, which answers it (read-only step).
+end note
+@enduml

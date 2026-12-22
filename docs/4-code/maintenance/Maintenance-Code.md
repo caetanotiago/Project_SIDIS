@@ -43,6 +43,10 @@
 
 ![Maintenance-CD-Messaging](svg/Maintenance-CD-Messaging.svg)
 
+**SFO saga participant T3a and dead-letter procedure (Assignment 3)**
+
+![Maintenance-CD-Saga](svg/Maintenance-CD-Saga.svg)
+
 ## 3. Design rationale (responsibility assignment)
 
 **Create maintenance template (US115 — templates, command)**
@@ -106,6 +110,7 @@
 | `maintenance.command` | Command services, event emitter/relay, availability coordinator, startup sync | Application Services (write side) |
 | `maintenance.query` | Query services, projections, read models | Read side |
 | `maintenance.query.external` | External read models, fleet directory | Local copies of other bounded contexts |
+| `maintenance.saga` (Assignment 3) | Saga participant T3a | Command/reply contract (`VerifyMaintenanceWindowCommand`, `MaintenanceWindowReply`, `SagaMessages`), handler, idempotency log `SagaCommandLog` |
 | `maintenance.events`, `events.external` | Event contracts | Published Language (own events) / ACL (others' events) |
 | `maintenance.domain`, `domain.alerts`, `factories` | Domain model | Entities, Value Objects, Aggregates, Domain Service, Factories |
 | `maintenance.repositories` | Write model repositories | One repository per Aggregate Root (rows owned by this replica) |
@@ -125,6 +130,10 @@
 - **Reference templates (WP#0A).** Created in **every** replica with ids derived from the name (`UUID.nameUUIDFromBytes`) and announced as events; the identical copies converge to one read-model row.
 - **Demo data.** Inserted once per replica (file database) and announced as events; the startup synchronisation re-announces it on later starts.
 - **Tolerant reader.** Payload records ignore unknown fields (`@JsonIgnoreProperties(ignoreUnknown = true)` on the external payloads; Jackson configuration of `common`). Unknown event types are logged and ignored.
+- **SFO step T3a (Assignment 3).** `MaintenanceSagaCommandListener` receives the raw AMQP `Message` (no type header needed from the orchestrator), parses it with the `common` JSON mapper (malformed → `AmqpRejectAndDontRequeueException` → DLQ), puts `sagaId` and `traceId` (from `traceparent`) in the MDC and calls `MaintenanceWindowCommandHandler.handle`. The handler, in **one transaction**, looks up `SAGA_COMMAND_LOG`: a known `commandId` returns the stored reply (`duplicate = true`, `deliveries + 1`); a new one calls `MaintenanceWindowService.verifyFromLocalCopies` and stores the reply. Business failures (unknown aircraft, invalid window) are replies, not exceptions; `MaintenanceWindowService` is `noRollbackFor` those exceptions so the reply can still be stored. The listener then sends the reply to `reply_to` with `correlation_id`, `x-saga-id`, `x-saga-step`, `traceparent`, waiting for the publisher confirm.
+- **Resilience4j (Assignment 3).** `AircraftClient` wraps each call as `Retry(CircuitBreaker(Bulkhead(call)))` with the registries of `resilience4j-spring-boot4` (instance `aircraftManagement`, values in `application.properties`); `AircraftManagementFailurePredicate` counts only unavailability and `5xx`; an open breaker or a full bulkhead becomes `RemoteServiceUnavailableException` (`503`), so the existing fallbacks of `FleetDirectory` still apply. The `common` bean was renamed `aisafeCircuitBreakerRegistry` to avoid a clash with Resilience4j's `circuitBreakerRegistry`.
+- **Observability (Assignment 3).** Micrometer Prometheus registry; timers `aisafe.saga.step`, `aisafe.projection.lag`; counter `aisafe.saga.commands`; OpenTelemetry tracing with `spring.rabbitmq.listener/template.observation-enabled`, so a `traceparent` received with a command or an HTTP request is continued and propagated.
+- **Maintenance window.** `MaintenanceWindowService` reuses `MaintenanceDuePolicy` (US222) with `today = windowEnd` and `flight hours = current + duration of the window`, after checking the records `IN_PROGRESS` of the aircraft in the read model. `verify` (HTTP) may use the B3a/B3d fallback; `verifyFromLocalCopies` (saga) never does ([ADR-M04](../../3-components/maintenance/adr/ADR-M04-saga-participant-uses-only-local-copies.md)).
 - **Validation.** Bean Validation on every input DTO; enums parsed case-insensitively with a `400` that lists the allowed values; registration numbers are trimmed and upper-cased.
 
 ## 6. Configuration files
@@ -134,6 +143,8 @@
 | [`application.properties`](../../../code/maintenance/src/main/resources/application.properties) | Defaults (= replica 1): file database, peers (forwarded commands), Aircraft Management URLs (B3b + fallback), resilience, security, **RabbitMQ and messaging retry**, liveness/readiness groups, logging |
 | `application-instance1/2/3.properties` | Port, instance id, database file `./data/maintenancedb-N` and peers of each replica; demo records |
 | `application-demo.properties` / `application-tls.properties` | Demo records on / HTTPS |
+| `application-json.properties` (Assignment 3) | Structured JSON logs (Logstash format) on the console and in the file, with `service`, `instanceId`, `traceId`, `spanId` and `sagaId` |
+| [`Dockerfile`](../../../code/maintenance/Dockerfile), [`catalog-info.yaml`](../../../code/maintenance/catalog-info.yaml), [`loadtest/maintenance-k6.js`](../../../code/maintenance/loadtest/maintenance-k6.js), [`infra/k8s/maintenance`](../../../infra/k8s/maintenance) | Image (multi-stage, non-root), Backstage descriptor, load test, Kubernetes manifests |
 | `src/test/resources/config/application.properties` | Tests: messaging off, in-memory database |
 
 ## 7. Code-level observations

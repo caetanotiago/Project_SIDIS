@@ -1,0 +1,96 @@
+@startuml Maintenance-CD-Saga
+!pragma layout smetana
+title Maintenance — SFO saga participant (step T3a) and dead-letter procedure (Assignment 3)
+hide empty members
+skinparam classAttributeIconSize 0
+
+package saga {
+    class MaintenanceSagaCommandListener <<@RabbitListener>> {
+        + on(Message)
+        - parse(Message) : VerifyMaintenanceWindowCommand
+        - send(replyTo, MaintenanceWindowReply)
+        ~ {static} traceId(traceparent) : String
+    }
+    class MaintenanceWindowCommandHandler <<Service>> {
+        + handle(VerifyMaintenanceWindowCommand) : Handled
+        - decide(command) : MaintenanceWindowReply
+    }
+    class "Handled" as Handled <<record>> {
+        reply : MaintenanceWindowReply
+        duplicate : boolean
+    }
+    class VerifyMaintenanceWindowCommand <<record>> {
+        commandId, commandType, schemaVersion
+        sagaId, sagaType, step
+        aircraftRegistration
+        windowStart, windowEnd : Instant
+        replyTo, issuedAt
+    }
+    class MaintenanceWindowReply <<record>> {
+        commandId, replyType, schemaVersion
+        sagaId, step, outcome, reason
+        findings : List<Finding>
+        respondedBy, respondedAt
+    }
+    class SagaCommandLog <<Entity>> {
+        commandId <<PK>>
+        sagaId, step, outcome, reason
+        replyJson, handledBy
+        deliveries : int
+        ~ receivedAgain(Instant)
+    }
+    interface SagaCommandLogRepository <<Repository>>
+    class SagaMessages <<constants>>
+    class InvalidSagaCommandException
+}
+package query {
+    class MaintenanceWindowService <<Service>> {
+        + verify(reg, start, end) : MaintenanceWindowDTO
+        + verifyFromLocalCopies(reg, start, end) : MaintenanceWindowDTO
+    }
+    class FleetDirectory
+    class ReplicatedMaintenanceRecordRepository
+    class ViewMaintenanceTemplatesService
+    class MaintenanceStatisticsService
+}
+package domain {
+    class MaintenanceDuePolicy
+}
+package dto {
+    class MaintenanceWindowDTO <<record>> {
+        available : boolean
+        reason : String
+        findings : List<Finding>
+    }
+}
+package controllers {
+    class MaintenanceWindowController <<RestController>>
+    class DeadLetterController <<RestController>>
+}
+package "infrastructure.messaging" as im {
+    class MaintenanceSagaMessagingConfiguration <<Configuration>>
+    class DeadLetterService <<Service>> {
+        + inspect() : List<DeadLetterQueue>
+        + reprocess(queue, max) : Reprocessed
+    }
+}
+
+MaintenanceSagaCommandListener --> MaintenanceWindowCommandHandler
+MaintenanceSagaCommandListener ..> VerifyMaintenanceWindowCommand : parses
+MaintenanceSagaCommandListener ..> MaintenanceWindowReply : sends to reply_to
+MaintenanceWindowCommandHandler --> SagaCommandLogRepository
+MaintenanceWindowCommandHandler --> MaintenanceWindowService : verifyFromLocalCopies
+MaintenanceWindowCommandHandler ..> Handled
+MaintenanceWindowCommandHandler ..> InvalidSagaCommandException
+SagaCommandLogRepository --> SagaCommandLog
+MaintenanceWindowService --> FleetDirectory
+MaintenanceWindowService --> ReplicatedMaintenanceRecordRepository
+MaintenanceWindowService --> ViewMaintenanceTemplatesService
+MaintenanceWindowService --> MaintenanceStatisticsService
+MaintenanceWindowService --> MaintenanceDuePolicy
+MaintenanceWindowService ..> MaintenanceWindowDTO
+MaintenanceWindowController --> MaintenanceWindowService
+MaintenanceWindowController --> SagaCommandLogRepository
+DeadLetterController --> DeadLetterService
+MaintenanceSagaMessagingConfiguration ..> SagaMessages : exchange, queue, DLQ
+@enduml

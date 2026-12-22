@@ -2,6 +2,7 @@
 
 > Zoom into the **Maintenance Service** container of [Level 2](../../2-containers/Containers.md): its major building blocks and how they collaborate. One replica is shown; the three replicas are identical.
 > Lower levels: [L4 Code](../../4-code/maintenance/Maintenance-Code.md) · [+1 Scenarios](../../5-scenarios/maintenance/Maintenance-Scenarios.md)
+> **Assignment 3** (SFO saga step T3a, GAUM design, idempotency, DLQ, roles, Kubernetes, SLOs, ADRs): [Maintenance-Assignment3.md](Maintenance-Assignment3.md)
 
 ![C4-L3-Maintenance-Components](svg/C4-L3-Maintenance-Components.svg)
 
@@ -16,6 +17,7 @@
 | Source code | [code/maintenance](../../../code/maintenance) |
 | API | `http://localhost:8082/swagger-ui.html` (any replica). The external API is unchanged: HTTP REST |
 | Publishes | `aisafe.maintenance.events`: `MaintenanceTemplateCreated`, `MaintenanceRecordCreated`, `MaintenanceRecordCategorized`, `MaintenanceRecordCompleted` (+ internal `MaintenanceSyncRequested`) |
+| Saga participant (Assignment 3) | SFO step **T3a** `VerifyMaintenanceWindow`: shared queue `maintenance.saga-commands` (exchange `aisafe.saga.commands`, single active consumer); replies to the command's `reply_to` |
 | Consumes | Its own events (queue `<instanceId>.maintenance`); Aircraft Management `aircraft.*`, `aircraft-model.*` (queue `<instanceId>.aircraftmanagement`); Flight Routes `scheduled-flight.*` (queue `<instanceId>.flightroutes`) |
 | HTTP to other services | Aircraft Management **B3b** (status change, a command: kept synchronous). B3a, B3c and B3d only as a **fallback** while the local copy does not have the data yet |
 | Supplies to other containers | Nothing by HTTP. Its events are available to any service that wants them (none subscribes today) |
@@ -33,8 +35,11 @@
 | **Projections** (`query`) | `MaintenanceEventRouter`, `MaintenanceTemplateProjection`, `MaintenanceRecordProjection`, `MaintenanceEventsListener` | Apply Maintenance events to `REPLICATED_MAINTENANCE_TEMPLATE` / `REPLICATED_MAINTENANCE_RECORD`: idempotent by `eventId` (recorded in the same transaction), older `version` ignored, unknown types ignored |
 | **Query services** (`query`) | `ViewMaintenanceTemplatesService`, `ViewMaintenanceRecordsService`, `MaintenanceStatisticsService`, `MaintenanceAlertService`, `RecordFilter` | Every GET, on local tables only: no peer call, no aggregation, never `X-Partial-Response` (except US222 when an external copy is not available, below) |
 | **External read models** (`query.external`) | `ExternalEventsProjection`, `AircraftManagementEventsListener`, `FlightRoutesEventsListener`, `KnownAircraft`, `KnownAircraftModel`, `KnownScheduledFlight` | Local copies of the data of other services, fed by their events: `KNOWN_AIRCRAFT` (B3a, fleet of B3d), `KNOWN_AIRCRAFT_MODEL` (B3c), `KNOWN_SCHEDULED_FLIGHT` (flight minutes, hours of B3d) |
+| **Saga participant** (`saga`, Assignment 3) | [`MaintenanceSagaCommandListener`](../../../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/saga/MaintenanceSagaCommandListener.java), [`MaintenanceWindowCommandHandler`](../../../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/saga/MaintenanceWindowCommandHandler.java), `SagaCommandLog`, `SagaMessages`, `infrastructure.messaging.MaintenanceSagaMessagingConfiguration` | Step T3a of the SFO saga: consume `VerifyMaintenanceWindow`, answer once per `commandId` (idempotency log `SAGA_COMMAND_LOG`), send the reply to `reply_to` with the saga headers and `traceparent` |
+| **Maintenance window** (`query`, Assignment 3) | [`MaintenanceWindowService`](../../../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/query/MaintenanceWindowService.java), `MaintenanceWindowController` | Ongoing records and maintenance due before the end of a window (same `MaintenanceDuePolicy` as US222); local copies only for the saga |
+| **Dead-letter procedure** (Assignment 3) | `infrastructure.messaging.DeadLetterService`, `DeadLetterController` | Count the messages of each DLQ of the replica and move them back to their queue after the cause is fixed (ADMIN) |
 | **Fleet directory** (`query.external`) | [`FleetDirectory`](../../../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/query/external/FleetDirectory.java), `ExternalSyncState` | Single entry point for aircraft data: **local copy first**; HTTP to Aircraft Management only for an entity not received yet (it is then remembered), the first fleet listing (seeded once) and the flight hours while no flight event was received |
-| **Anti-Corruption Layer** | [`AircraftClient`](../../../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/clients/AircraftClient.java) → `AircraftSnapshot`; event payload records in `events.external` | Translate the API and the published language of Aircraft Management and Flight Routes into local views. The event names are repeated on purpose (no shared code between services) |
+| **Anti-Corruption Layer** | [`AircraftClient`](../../../code/maintenance/src/main/java/isep/psoft/aisafe/maintenance/clients/AircraftClient.java) → `AircraftSnapshot`; event payload records in `events.external` | Translate the API and the published language of Aircraft Management and Flight Routes into local views. The event names are repeated on purpose (no shared code between services) Assignment 3: every call goes through Resilience4j (Retry → Circuit Breaker → Bulkhead, instance `aircraftManagement`) |
 | **Messaging infrastructure** | `MaintenanceMessagingConfiguration`, `RabbitIntegrationEventTransport`, `JpaProcessedEventStore` + `common` (`EventPublisher`, `EventSubscription`, retry/DLQ) | Exchange, three queues per replica with their DLQs, publisher confirms, processed ids in the replica's database |
 | **Domain model** | `domain` + `factories` | Aggregates `MaintenanceTemplate` and `MaintenanceRecord`, Value Objects, due-maintenance policy (`MaintenanceDuePolicy` + `DueCriterion` strategies) — see [L4](../../4-code/maintenance/Maintenance-Code.md) |
 | **Repositories** | write model: `MaintenanceTemplateRepository`, `MaintenanceRecordRepository`; read models: `Replicated*Repository`, `Known*Repository` | Spring Data JPA on this replica's database |
@@ -76,7 +81,18 @@ Every endpoint is served by every replica. **Every GET is answered from the loca
 | GET | `/api/maintenance-records/reports/turnaround` | US221 | query | `200` `TurnaroundReportDTO` (per aircraft model) | MAINTENANCE_SUPERVISOR |
 | GET | `/api/maintenance-alerts` | US222 | query | `200` `List<MaintenanceAlertDTO>` (+ `X-Partial-Response` only if an external copy was unavailable) | ATCC |
 
-Infrastructure endpoints (from `common`): `GET /actuator/health` (+ `/liveness`, `/readiness` with RabbitMQ), `POST /auth/dev-token` (development only), `/swagger-ui.html`.
+**Assignment 3 — `/api/v3`**
+
+| Method | Endpoint | Side | Output | Roles |
+|---|---|---|---|---|
+| GET | `/api/v3/maintenance-windows/{registration}?from=&to=` (ISO-8601 instants) | query | `200` `MaintenanceWindowDTO` (`available`, `reason`, `findings[]`); `400` invalid window; `404` unknown aircraft | FLIGHT_PLANNER, MAINTENANCE_ENGINEER, ATCC, AUDITOR, ADMIN |
+| GET | `/api/v3/saga-commands/{commandId}`, `/api/v3/saga-commands?sagaId=` | query | `200` `SagaCommandLogDTO` (outcome, reason, handledBy, deliveries) | AUDITOR, MAINTENANCE_ENGINEER, ADMIN |
+| GET | `/api/v3/admin/dead-letters` | infrastructure | `200` DLQs of the replica and their message count | ADMIN |
+| POST | `/api/v3/admin/dead-letters/{queue}/reprocess?max=` | infrastructure | `200` messages moved back to `{queue}` | ADMIN |
+
+The roles of Assignment 3 (ADMIN, FLIGHT_PLANNER, MAINTENANCE_ENGINEER, AUDITOR) were added to the existing endpoints as well: full matrix in [Maintenance-Assignment3 §6](Maintenance-Assignment3.md#6-security--access-control-matrix-maintenance).
+
+Infrastructure endpoints (from `common`): `GET /actuator/health` (+ `/liveness`, `/readiness` with the database and RabbitMQ), `POST /auth/dev-token` (development only), `/swagger-ui.html`, `/v3/api-docs` (OpenAPI 3, exported to [openapi/maintenance-openapi.yaml](../../5-scenarios/maintenance/openapi/maintenance-openapi.yaml)).
 
 **Removed in Assignment 2:** `GET /api/maintenance-records/search` and `GET /api/maintenance-records/statistics/last-completions`. They existed only so that a replica could ask its peers for their data (aggregation). With read models every replica already has that data.
 
@@ -100,6 +116,7 @@ Infrastructure endpoints (from `common`): `GET /actuator/health` (+ `/liveness`,
 | `ExternalEventsProjection` | Flight Routes | `scheduled-flight.created` (`.status-changed` reserved) → `KNOWN_SCHEDULED_FLIGHT` | replaces the hours of B3d | AMQP |
 | `FleetDirectory` → `AircraftClient` | Aircraft Management | `GET /api/aircrafts/{reg}`, `GET /api/aircraft-models/{model}`, `GET /api/aircrafts?page=&size=`, `GET /api/aircrafts/operational-hours` | B3a, B3c, B3d | HTTP **fallback only** |
 | `PeerClient` | Maintenance peer replicas | the PATCH commands above, `X-Peer-Hops: 1` + `X-Service-Key` | — | HTTP (forward to owner) |
+| `MaintenanceSagaCommandListener` | SFO orchestrator (Flight Operations) | `VerifyMaintenanceWindow` on `maintenance.saga-commands`; reply to `reply_to` | SFO T3a | AMQP command/reply ([contracts](../../5-scenarios/maintenance/contracts/maintenance-saga-asyncapi.yaml)) |
 
 Event and bridge contracts: [Integration-Contracts §4 (B3) and §9](../../2-containers/Integration-Contracts.md#9-assignment-2--event-contracts).
 

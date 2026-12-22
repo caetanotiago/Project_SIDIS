@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "b539b2ea-1349-516c-afef-0fb049e8fe0d",
-    "name": "AISafe - Maintenance Service (WP#4, Assignment 2: CQRS + AMQP)",
-    "description": "Maintenance with 3 replicas (8082/8182/8282), RabbitMQ, Aircraft Management (8081/8181/8281) and Flight Routes. Start everything with scripts/start-all.* (demo profile recommended). Run folders 0-6 in order; stop maintenance-2 before folder 7 and start it again before folder 8. The databases are files (code/data/), so the collection can be run again: template names carry a run id.",
+    "name": "AISafe - Maintenance Service (WP#4, Assignments 2 and 3)",
+    "description": "Maintenance with 3 replicas (8082/8182/8282), RabbitMQ, Aircraft Management (8081/8181/8281) and Flight Routes. Start everything with scripts/start-all.* (demo profile recommended). Run folders 0-6 in order; stop maintenance-2 before folder 7 and start it again before folder 8. Folder 9 (Assignment 3) needs the RabbitMQ management API (rabbitUrl, rabbitUser, rabbitPassword). The databases are files (code/data/), so the collection can be run again: template names carry a run id.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -164,6 +164,142 @@
                 "exec": [
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
                   "pm.environment.set(\"boToken\", pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token FLIGHT_PLANNER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{m1}}/auth/dev-token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"flight_planner\",\n  \"roles\": [\n    \"FLIGHT_PLANNER\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"plannerToken\", pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token MAINTENANCE_ENGINEER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{m1}}/auth/dev-token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"maintenance_engineer\",\n  \"roles\": [\n    \"MAINTENANCE_ENGINEER\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"engineerToken\", pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token AUDITOR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{m1}}/auth/dev-token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"auditor\",\n  \"roles\": [\n    \"AUDITOR\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"auditorToken\", pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token ADMIN",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{m1}}/auth/dev-token",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"roles\": [\n    \"ADMIN\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"adminToken\", pm.response.json().token);"
                 ]
               }
             }
@@ -1790,6 +1926,693 @@
                 "exec": [
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
                   "pm.test('COMPLETED, owned by replica 1', () => { const b = pm.response.json(); pm.expect(b.status).to.eql('COMPLETED'); pm.expect(b.ownerInstance).to.eql('maintenance-1'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9 - Assignment 3: SFO saga step T3a over RabbitMQ (idempotency, DLQ, roles)",
+      "description": "Needs RabbitMQ with the management plugin (rabbitUrl, rabbitUser, rabbitPassword in the environment: the same user and password as infra/.env, never committed) and Aircraft Management. These requests play the SFO orchestrator: they publish VerifyMaintenanceWindow to aisafe.saga.commands (routing key maintenance.verify-maintenance-window) with reply_to = saga-demo.replies, and read the replies of Maintenance from that queue. The command is consumed from the shared queue maintenance.saga-commands (single active consumer). Run after folder 8 (all three replicas up).",
+      "item": [
+        {
+          "name": "9.0 Setup: reply queue of this demo (plays the orchestrator) on the RabbitMQ management API",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/queues/%2F/saga-demo.replies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"durable\": false,\n  \"auto_delete\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const hex = n => [...Array(n)].map(() => Math.floor(Math.random() * 16).toString(16)).join('');",
+                  "pm.environment.set('newAircraft', 'CS-N' + String(Date.now()).slice(-4));",
+                  "const start = new Date(Date.now() + 2 * 86400000); start.setUTCMinutes(0, 0, 0);",
+                  "pm.environment.set('windowStart', start.toISOString());",
+                  "pm.environment.set('windowEnd', new Date(start.getTime() + 150 * 60000).toISOString());",
+                  "pm.environment.set('t3aTraceId', hex(32));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('queue created (201) or already there (204)', () => pm.expect(pm.response.code).to.be.oneOf([201, 204]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.1 Readiness reflects the database AND the broker",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{m1}}/actuator/health/readiness"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const c = pm.response.json().components;",
+                  "pm.test('db and rabbit are part of readiness', () => { pm.expect(c.db.status).to.eql('UP'); pm.expect(c.rabbit.status).to.eql('UP'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.2 Aircraft Management: register a brand-new aircraft (nothing due yet) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{atccToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{am1}}/api/aircrafts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registrationNumber\": \"{{newAircraft}}\",\n  \"modelName\": \"A320\",\n  \"seatingCapacity\": 180,\n  \"manufacturingDate\": \"{{today}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.3 T3a as a query: new aircraft known by Maintenance through AircraftRegistered -> available",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{plannerToken}}"
+              }
+            ],
+            "url": "{{m2}}/api/v3/maintenance-windows/{{newAircraft}}?from={{windowStart}}&to={{windowEnd}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1500); // the AircraftRegistered event fills KNOWN_AIRCRAFT"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('available, no findings', () => { pm.expect(pm.response.json().available).to.be.true; pm.expect(pm.response.json().findings).to.be.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.4 SAGA: publish VerifyMaintenanceWindow for the new aircraft (orchestrator -> aisafe.saga.commands)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/aisafe.saga.commands/publish",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2,\n    \"reply_to\": \"saga-demo.replies\",\n    \"correlation_id\": \"{{t3aCommandId}}\",\n    \"headers\": { \"x-saga-id\": \"{{t3aSagaId}}\", \"x-saga-step\": \"T3a\",\n                 \"traceparent\": \"00-{{t3aTraceId}}-00f067aa0ba902b7-01\" }\n  },\n  \"routing_key\": \"maintenance.verify-maintenance-window\",\n  \"payload\": {{commandPayload}},\n  \"payload_encoding\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('t3aCommandId', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.environment.set('t3aSagaId', 'sfo-demo-' + String(Date.now()).slice(-6));",
+                  "const cmd = {",
+                  "  commandId: pm.environment.get('t3aCommandId'), commandType: 'VerifyMaintenanceWindow', schemaVersion: 1,",
+                  "  sagaId: pm.environment.get('t3aSagaId'), sagaType: 'SFO', step: 'T3a',",
+                  "  aircraftRegistration: pm.environment.get('newAircraft'),",
+                  "  windowStart: pm.environment.get('windowStart'), windowEnd: pm.environment.get('windowEnd'), issuedAt: new Date().toISOString()",
+                  "};",
+                  "pm.variables.set('commandPayload', JSON.stringify(JSON.stringify(cmd)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('routed to maintenance.saga-commands', () => pm.expect(pm.response.json().routed).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.5 IDEMPOTENCY: publish exactly the same command again (at-least-once delivery)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/aisafe.saga.commands/publish",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2,\n    \"reply_to\": \"saga-demo.replies\",\n    \"correlation_id\": \"{{t3aCommandId}}\",\n    \"headers\": { \"x-saga-id\": \"{{t3aSagaId}}\", \"x-saga-step\": \"T3a\",\n                 \"traceparent\": \"00-{{t3aTraceId}}-00f067aa0ba902b7-01\" }\n  },\n  \"routing_key\": \"maintenance.verify-maintenance-window\",\n  \"payload\": {{commandPayload}},\n  \"payload_encoding\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmd = {",
+                  "  commandId: pm.environment.get('t3aCommandId'), commandType: 'VerifyMaintenanceWindow', schemaVersion: 1,",
+                  "  sagaId: pm.environment.get('t3aSagaId'), sagaType: 'SFO', step: 'T3a',",
+                  "  aircraftRegistration: pm.environment.get('newAircraft'),",
+                  "  windowStart: pm.environment.get('windowStart'), windowEnd: pm.environment.get('windowEnd'), issuedAt: new Date().toISOString()",
+                  "};",
+                  "pm.variables.set('commandPayload', JSON.stringify(JSON.stringify(cmd)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('routed', () => pm.expect(pm.response.json().routed).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.6 Replies: two identical MaintenanceWindowVerified, same correlation id, trace context propagated",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/queues/%2F/saga-demo.replies/get",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 10,\n  \"ackmode\": \"ack_requeue_false\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const mine = pm.response.json().filter(m => m.properties.correlation_id === pm.environment.get('t3aCommandId'));",
+                  "pm.test('two replies (one per delivery)', () => pm.expect(mine.length).to.eql(2));",
+                  "const r = mine.map(m => JSON.parse(m.payload));",
+                  "pm.test('SUCCESS: no maintenance in the window', () => { pm.expect(r[0].outcome).to.eql('SUCCESS'); pm.expect(r[0].replyType).to.eql('MaintenanceWindowVerified'); });",
+                  "pm.test('the duplicate got exactly the stored reply', () => pm.expect(r[1]).to.eql(r[0]));",
+                  "pm.test('saga headers and traceparent', () => { pm.expect(mine[0].properties.headers['x-saga-id']).to.eql(pm.environment.get('t3aSagaId')); pm.expect(mine[0].properties.headers.traceparent).to.include(pm.environment.get('t3aTraceId')); });",
+                  "pm.environment.set('t3aRespondedBy', r[0].respondedBy);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.7 Idempotency log of the replica that answered: received twice, processed once",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{auditorToken}}"
+              }
+            ],
+            "url": "{{answerUrl}}/api/v3/saga-commands?sagaId={{t3aSagaId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const by = pm.environment.get('t3aRespondedBy') || 'maintenance-1';",
+                  "const n = by.split('-').pop();",
+                  "pm.variables.set('answerUrl', pm.environment.get('m' + n) || pm.environment.get('m1'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const log = pm.response.json();",
+                  "pm.test('one entry, two deliveries', () => { pm.expect(log.length).to.eql(1); pm.expect(log[0].deliveries).to.eql(2); pm.expect(log[0].outcome).to.eql('SUCCESS'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.8 SAGA: an aircraft with maintenance due inside the window -> MaintenanceWindowRejected (the saga compensates T2/T1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/aisafe.saga.commands/publish",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2,\n    \"reply_to\": \"saga-demo.replies\",\n    \"correlation_id\": \"{{t3aCommandId}}\",\n    \"headers\": { \"x-saga-id\": \"{{t3aSagaId}}\", \"x-saga-step\": \"T3a\",\n                 \"traceparent\": \"00-{{t3aTraceId}}-00f067aa0ba902b7-01\" }\n  },\n  \"routing_key\": \"maintenance.verify-maintenance-window\",\n  \"payload\": {{commandPayload}},\n  \"payload_encoding\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('dueAircraft', 'CS-TUA');",
+                  "pm.environment.set('t3aCommandId', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.environment.set('t3aSagaId', 'sfo-demo-' + String(Date.now()).slice(-6));",
+                  "const cmd = {",
+                  "  commandId: pm.environment.get('t3aCommandId'), commandType: 'VerifyMaintenanceWindow', schemaVersion: 1,",
+                  "  sagaId: pm.environment.get('t3aSagaId'), sagaType: 'SFO', step: 'T3a',",
+                  "  aircraftRegistration: pm.environment.get('dueAircraft'),",
+                  "  windowStart: pm.environment.get('windowStart'), windowEnd: pm.environment.get('windowEnd'), issuedAt: new Date().toISOString()",
+                  "};",
+                  "pm.variables.set('commandPayload', JSON.stringify(JSON.stringify(cmd)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('routed', () => pm.expect(pm.response.json().routed).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.9 Reply: FAILURE with the reason and the findings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/queues/%2F/saga-demo.replies/get",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 10,\n  \"ackmode\": \"ack_requeue_false\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mine = pm.response.json().filter(m => m.properties.correlation_id === pm.environment.get('t3aCommandId'));",
+                  "pm.test('one reply', () => pm.expect(mine.length).to.eql(1));",
+                  "const r = JSON.parse(mine[0].payload);",
+                  "pm.test('rejected', () => { pm.expect(r.outcome).to.eql('FAILURE'); pm.expect(r.replyType).to.eql('MaintenanceWindowRejected'); });",
+                  "pm.test('reason is a maintenance reason', () => pm.expect(r.reason).to.be.oneOf(['MAINTENANCE_DUE', 'ONGOING_MAINTENANCE']));",
+                  "pm.test('findings explain it', () => pm.expect(r.findings).to.not.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.10 A malformed command goes straight to maintenance.saga-commands.dlq",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/aisafe.saga.commands/publish",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"properties\": { \"content_type\": \"application/json\" },\n  \"routing_key\": \"maintenance.verify-maintenance-window\",\n  \"payload\": \"{ this is not json\",\n  \"payload_encoding\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('routed', () => pm.expect(pm.response.json().routed).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.11 DLQ procedure (1/2): inspect the dead-letter queues of a replica (ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{m1}}/api/v3/admin/dead-letters"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 3500); // 3 attempts with back-off (aisafe.messaging.*) before the dead-letter queue"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const q = pm.response.json().find(d => d.queue === 'maintenance.saga-commands');",
+                  "pm.test('the malformed command is there', () => pm.expect(q.messages).to.be.at.least(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.12 DLQ procedure (2/2): reprocess after fixing the cause (here it is still malformed, so it goes back to the DLQ)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{m1}}/api/v3/admin/dead-letters/maintenance.saga-commands/reprocess?max=10"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('moved back to the queue', () => pm.expect(pm.response.json().moved).to.be.at.least(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.13 Roles: FLIGHT_PLANNER cannot use the DLQ procedure -> 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{plannerToken}}"
+              }
+            ],
+            "url": "{{m1}}/api/v3/admin/dead-letters"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.14 Roles: AUDITOR reads but cannot create records -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{auditorToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{m1}}/api/maintenance-records",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aircraftRegistration\": \"CS-TUA\",\n  \"templateId\": \"x\",\n  \"description\": \"x\",\n  \"startDate\": \"{{today}}\",\n  \"expectedDurationMinutes\": 60\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));"
                 ]
               }
             }

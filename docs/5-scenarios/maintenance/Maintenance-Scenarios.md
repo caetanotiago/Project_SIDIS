@@ -41,6 +41,8 @@ The use cases are the WP#4 user stories of the PSOFT assignment (the monolith th
 
 **Distribution (Assignment 2):** AC22 any replica answers every GET from its own read models, with the data of every replica, `404` only if the read model does not have it; no GET calls another replica; AC23 a write on one replica is visible on the others after its event is applied (eventual consistency, normally milliseconds) and immediately on the owner (read-your-writes); AC24 a record is only modified by its owner replica; a command for a record whose owner is down → `503`; AC25 the records of a stopped replica stay readable on the others; AC26 every event is applied once per replica (duplicates ignored by `eventId`, older `version` ignored); AC27 a replica that was down catches up from its durable queue; a new/erased replica catches up through the startup synchronisation; AC28 peer requests without a valid `X-Service-Key` → `401`, `X-Peer-Hops > 1` → `400`; JWT + roles on every endpoint (`401` / `403`), every request audited; AC29 B3b: `503` when no replica of Aircraft Management answers (nothing is saved).
 
+**Assignment 3 (SFO step T3a):** AC30 `VerifyMaintenanceWindow` is answered through the broker, to `reply_to`, with the command's `correlation_id`, `x-saga-id` and `traceparent`; AC31 the window is rejected when a record of the aircraft is in progress (`ONGOING_MAINTENANCE`) or a periodic template becomes due before `windowEnd` by calendar days or flight hours including the flight (`MAINTENANCE_DUE`), and accepted otherwise; AC32 unknown aircraft → `UNKNOWN_AIRCRAFT`, invalid command → `INVALID_COMMAND` (replies, never errors); AC33 the same `commandId` twice is processed once and gets the same reply; AC34 a malformed message ends in `maintenance.saga-commands.dlq` and can be moved back by an ADMIN; AC35 the step uses only local copies (no HTTP); AC36 AUDITOR is read-only, FLIGHT_PLANNER only reads windows and alerts, ADMIN everything.
+
 ## 3. System sequence diagram
 
 "System" = any of the three replicas.
@@ -77,9 +79,21 @@ The use cases are the WP#4 user stories of the PSOFT assignment (the monolith th
 
 ![Maintenance-SD-Alerts](svg/Maintenance-SD-Alerts.svg)
 
+### 4.3 Assignment 3 scenarios
+
+**S7 — SFO saga, step T3a: `VerifyMaintenanceWindow` over RabbitMQ, idempotent, with the reply to `reply_to`**
+
+![Maintenance-SD-SagaT3a](svg/Maintenance-SD-SagaT3a.svg)
+
+**S8 — GAUM (design): an unscheduled record grounds the aircraft, cancels its future flights and releases their slots (choreography)**
+
+![Maintenance-SD-GAUM-Choreography](svg/Maintenance-SD-GAUM-Choreography.svg)
+
+Design, events and comparison with SFO: [Maintenance-Assignment3 §2–§3](../../3-components/maintenance/Maintenance-Assignment3.md).
+
 ## 5. Tests
 
-From `code/`: `./mvnw -pl maintenance -am test` (58 tests, no broker needed).
+From `code/`: `./mvnw -pl maintenance -am test` (75 tests, no broker needed).
 
 | Test class | Type | What is verified |
 |---|---|---|
@@ -89,6 +103,10 @@ From `code/`: `./mvnw -pl maintenance -am test` (58 tests, no broker needed).
 | `MaintenanceStatisticsServiceTest`, `MaintenanceAlertServiceTest` | Unit (query side) | statistics from the read model (average = total / count), alerts from the local copies, partial only when an external copy is missing |
 | `RecordOwnershipTest` | Unit | a forwarded command that no peer executed: `503` if the read model knows the record (its owner is down), `404` otherwise |
 | `FleetDirectoryTest` | Unit | local copy first; HTTP fallback remembered; fleet seeded once; hours from flight events, else from Aircraft Management |
+| `MaintenanceWindowServiceTest` (Assignment 3) | Unit (query side) | window free; ongoing record; due by calendar days before `windowEnd`; the flight itself counts for the flight hours; template already in progress not reported; saga path uses only local copies; invalid window |
+| `AircraftClientResilienceTest` (Assignment 3) | Unit (Resilience4j) | unavailability is retried 3 times and then opens the circuit (`503`, no call); `404` is neither retried nor counted as a failure |
+| `MaintenanceWindowReplyPactTest` (Assignment 3, variant D0) | Contract (Pact, message) | the replies built and serialised by the real handler match the orchestrator's pact (verified and rejected) |
+| `MaintenanceWindowCommandHandlerTest` (Assignment 3) | Unit (saga participant) | new command → verified, logged, `SUCCESS`; duplicate → stored reply, `deliveries = 2`, verified once; unknown aircraft / invalid window → `FAILURE` reply; command without id or of another type rejected; trace id from `traceparent` |
 | **`MaintenanceReplicaCollaborationTest`** | **Distributed** — two (then three) real replicas, an in-process event bus that serialises every event to JSON as the broker does, and a stub of Aircraft Management | scenarios below |
 
 `MaintenanceReplicaCollaborationTest`:
@@ -104,8 +122,9 @@ From `code/`: `./mvnw -pl maintenance -am test` (58 tests, no broker needed).
 9. Peer headers without/wrong service key → `401`; hops 2 → `400`; no token → `401`; wrong role → `403`.
 10. A new replica C starts empty and catches up when A and B republish their state (startup synchronisation).
 11. Replica B stopped: its records are still readable on A (`200`); a command on one of them → `503`; new records on A still work.
+12. (Assignment 3) T3a on A: window free for a young aircraft, `MAINTENANCE_DUE` 111 days later, `403` for a technician, `400` for an inverted window; with a record in progress the handler answers `ONGOING_MAINTENANCE`; the same command again → `duplicate`, identical reply, `deliveries = 2` (`GET /api/v3/saga-commands/{id}` as AUDITOR); unknown aircraft → `UNKNOWN_AIRCRAFT`, empty window → `INVALID_COMMAND`, both stored.
 
-**Postman:** [postman/Maintenance.postman_collection.json](postman/Maintenance.postman_collection.json) + environment (55 requests), against the running system (RabbitMQ, Aircraft Management, Flight Routes, three Maintenance replicas): 0 setup; 1 CQRS templates; 2 records and the asynchronous integration with Aircraft Management; 3 queries from read models; 4 commands executed by the owner; 5 statistics, reports and alerts; 6 security; 7 replica failure (stop `maintenance-2` first); 8 catch-up after restart (start it again). Requests that read another replica right after a write wait 1.5 s (eventual consistency). The databases are files, so the collection can be run again: template names carry a run id.
+**Postman:** [postman/Maintenance.postman_collection.json](postman/Maintenance.postman_collection.json) + environment (74 requests), against the running system (RabbitMQ, Aircraft Management, Flight Routes, three Maintenance replicas): 0 setup; 1 CQRS templates; 2 records and the asynchronous integration with Aircraft Management; 3 queries from read models; 4 commands executed by the owner; 5 statistics, reports and alerts; 6 security; 7 replica failure (stop `maintenance-2` first); 8 catch-up after restart (start it again); **9 Assignment 3**: tokens of the new roles, readiness with database and broker, a new aircraft registered in Aircraft Management, T3a as a query, the command published twice through the RabbitMQ management API (two identical replies, one log entry with two deliveries), a rejected window, a malformed command in the DLQ and the reprocess procedure, role checks. Folder 9 needs `rabbitUrl`, `rabbitUser` and `rabbitPassword` in the environment (the password of `infra/.env`, never committed). Requests that read another replica right after a write wait 1.5 s (eventual consistency). The databases are files, so the collection can be run again: template names carry a run id.
 
 ## 6. Demo
 
@@ -121,6 +140,9 @@ From `code/` (Windows: the `.ps1` scripts):
    - `PATCH :8282/api/maintenance-records/{id}/complete` → executed by replica 2 (`forwarding PATCH ... to the owner replica`), CS-TUA back to `AVAILABLE`.
    - Stop replica 2 → `GET :8082/api/maintenance-records/{id}` still `200`; `PATCH .../component` → `503`. Create a record on replica 1, start replica 2 again → it applies the waiting events from `maintenance-2.maintenance` and shows that record.
    - HTTPS: add the `tls` profile (`demo,tls`) and use `https://`.
+   - **Assignment 3:** Postman folder 9 (it plays the SFO orchestrator). In the RabbitMQ UI: exchange `aisafe.saga.commands`, queue `maintenance.saga-commands` with feature `SAC` (single active consumer: one replica *active*, the others waiting), its `.dlq`. In the log of the active replica: `Saga sfo-demo-… step T3a: VerifyMaintenanceWindow for … -> MaintenanceWindowVerified sent to saga-demo.replies`, then the same line with `(duplicate: stored reply)`. Stop that replica and publish again: another one becomes active and answers.
+   - JSON logs: add the `json` profile (`demo,json`): every line is a JSON object with `traceId`, `spanId`, `sagaId`, `correlationId`, `service`, `instanceId`.
+   - Kubernetes: `docker build -f maintenance/Dockerfile -t aisafe/maintenance:dev .` (from `code/`), create the secret (template `infra/k8s/maintenance/secret.template.yaml`), `kubectl apply -k infra/k8s/maintenance` (RabbitMQ and Aircraft Management deployed by the group).
 
 H2 console: `http://localhost:8082/h2-console` (JDBC URL `jdbc:h2:file:./data/maintenancedb-1`, the replica must be running): tables `MAINTENANCE_RECORD` (write model, owned rows), `REPLICATED_MAINTENANCE_RECORD` (read model, all rows), `KNOWN_AIRCRAFT`, `PROCESSED_EVENT`. To start from scratch, stop everything and delete `code/data/maintenancedb-*`.
 

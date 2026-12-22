@@ -1,16 +1,17 @@
 @startuml C4-L3-Maintenance-Components
 !include <C4/C4_Component>
 LAYOUT_TOP_DOWN()
-title Maintenance Service — Components (C4 Level 3, CQRS)
+title Maintenance Service — Components (C4 Level 3, CQRS + SFO saga participant)
 
 AddRelTag("amqp", $lineColor="#d9480f", $textColor="#d9480f", $lineStyle=DashedLine())
 
-Person(users, "Maintenance Technician / Supervisor, ATCC")
+Person(users, "Maintenance Technician / Supervisor / Engineer, ATCC, Flight Planner, Auditor, Admin")
+Container(fo, "Flight Operations Service (SFO orchestrator)", "Spring Boot", "Sends VerifyMaintenanceWindow (T3a), receives the reply")
 Container(peer, "Maintenance Service (peer replicas)", "Spring Boot", "The other 2 replicas (owners of their own records)")
 Container(am, "Aircraft Management Service", "Spring Boot, 3 replicas", "B3b PATCH status (HTTP command); publishes aircraft / model events")
 Container(fr, "Flight Routes Service", "Spring Boot, 3 replicas", "publishes scheduled-flight events")
-ContainerQueue(mq, "RabbitMQ", "AMQP", "publishes aisafe.maintenance.events; queues <instanceId>.maintenance, .aircraftmanagement, .flightroutes (+ .dlq)")
-ContainerDb(db, "maintenancedb-N", "H2 file", "Database of THIS replica: write model, read models, KNOWN_*, PROCESSED_EVENT")
+ContainerQueue(mq, "RabbitMQ", "AMQP", "publishes aisafe.maintenance.events; queues <instanceId>.maintenance, .aircraftmanagement, .flightroutes, shared maintenance.saga-commands (+ .dlq)")
+ContainerDb(db, "maintenancedb-N", "H2 file", "Database of THIS replica: write model, read models, KNOWN_*, PROCESSED_EVENT, SAGA_COMMAND_LOG")
 
 Container_Boundary(mt, "Maintenance Service (one replica)") {
     Component(sec, "Security & Observability filters", "common: Servlet filters", "Correlation id, audit log, X-Service-Key check, JWT, role rules (MaintenanceAuthorizationRules)")
@@ -28,6 +29,9 @@ Container_Boundary(mt, "Maintenance Service (one replica)") {
     Component(ext, "External read models", "query.external: ExternalEventsProjection, listeners, FleetDirectory", "KNOWN_AIRCRAFT, KNOWN_AIRCRAFT_MODEL, KNOWN_SCHEDULED_FLIGHT; HTTP fallback (B3a/c/d) for data not received yet")
     Component(acl, "Anti-Corruption Layer", "AircraftClient", "Aircraft Management API -> AircraftSnapshot")
     Component(domain, "Domain model", "domain + factories", "MaintenanceTemplate, MaintenanceRecord, Value Objects, MaintenanceDuePolicy + DueCriterion strategies")
+    Component(saga, "Saga participant (T3a)", "package saga: MaintenanceSagaCommandListener, MaintenanceWindowCommandHandler, SagaCommandLog", "VerifyMaintenanceWindow once per commandId; reply to reply_to with saga headers + traceparent")
+    Component(window, "Maintenance window", "MaintenanceWindowService, MaintenanceWindowController (/api/v3)", "Ongoing records and maintenance due before the end of the window (MaintenanceDuePolicy)")
+    Component(dlq, "Dead-letter procedure", "DeadLetterService, DeadLetterController", "Inspect DLQs, move messages back (ADMIN)")
     Component(peerClient, "PeerClient / ReplicatedServiceClient / ResilientExecutor", "common", "Forward commands to the owner; round-robin + failover; timeouts, retry, circuit breaker")
 }
 
@@ -57,6 +61,17 @@ Rel(ext, acl, "fallback B3a / B3c / B3d")
 Rel(acl, peerClient, "uses")
 Rel(peerClient, am, "PATCH /api/aircrafts/{reg}/status (+ fallback GETs)", "JSON/HTTPS")
 Rel(peerClient, peer, "PATCH to owner", "JSON/HTTPS, X-Peer-Hops: 1")
+Rel(fo, mq, "VerifyMaintenanceWindow → aisafe.saga.commands", "AMQP", $tags="amqp")
+Rel(mq, saga, "maintenance.saga-commands (single active consumer)", "AMQP", $tags="amqp")
+Rel(saga, window, "verifyFromLocalCopies")
+Rel(window, readRepo, "ongoing records, templates")
+Rel(window, ext, "known aircraft, flight hours")
+Rel(window, domain, "MaintenanceDuePolicy")
+Rel(saga, db, "SAGA_COMMAND_LOG")
+Rel(saga, mq, "MaintenanceWindowVerified / Rejected → reply_to", "AMQP", $tags="amqp")
+Rel(mq, fo, "reply", "AMQP", $tags="amqp")
+Rel(ctrl, window, "GET /api/v3/maintenance-windows")
+Rel(dlq, mq, "receive *.dlq, send back", "AMQP", $tags="amqp")
 Rel(writeRepo, db, "JPA/JDBC")
 Rel(readRepo, db, "JPA/JDBC")
 Rel(ext, db, "JPA/JDBC")
